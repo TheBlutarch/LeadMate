@@ -29,3 +29,4 @@
 .metric strong{font-variant-numeric:tabular-nums}
 .sheet .add-general{margin:14px 18px 0 0}.lead>.badge{align-self:flex-start;margin-top:2px}
 .send-row{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 6px}.send-btn{min-height:38px;border-radius:999px;padding:7px 14px;font-weight:650;color:#4d43c2}.contact-link{text-decoration:none;display:inline-flex;align-items:center;min-height:34px;border-radius:999px;padding:5px 13px;font-size:12px;font-weight:650;color:#4d43c2}.small-note{font-size:12px;margin:6px 0 0}.field-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.settings-sub{font-size:15px;margin:18px 0 0}#templateEditor textarea{min-height:70px;font-size:13px}
+.backup-nudge{margin:-12px 0 22px}.backup-nudge .send-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}

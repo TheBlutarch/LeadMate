@@ -98,6 +98,7 @@ class WebDAVStorage {
 
       if (response.ok || response.status === 201 || response.status === 204) {
         this.lastSync = new Date().toISOString();
+        try { localStorage.setItem('leadmate-last-backup', this.lastSync); } catch {}
         return { success: true, message: 'Data uploaded successfully', timestamp: this.lastSync };
       } else if (response.status === 401) {
         throw new Error('Authentication failed');
@@ -153,21 +154,15 @@ class WebDAVStorage {
     }
 
     try {
+      // No body or Content-Type: an empty PROPFIND returns all properties, and keeping the
+      // request to Authorization + Depth passes stricter server CORS rules (a Content-Type
+      // header here is rejected by some servers' browser preflight).
       const response = await fetch(this.config.url, {
         method: 'PROPFIND',
         headers: {
           'Authorization': this.authHeader(),
-          'Depth': '1',
-          'Content-Type': 'application/xml'
-        },
-        body: `<?xml version="1.0"?>
-          <d:propfind xmlns:d="DAV:">
-            <d:prop>
-              <d:displayname/>
-              <d:getlastmodified/>
-              <d:getcontentlength/>
-            </d:prop>
-          </d:propfind>`
+          'Depth': '1'
+        }
       });
 
       if (response.ok || response.status === 207) {
