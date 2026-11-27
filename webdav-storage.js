@@ -206,6 +206,20 @@ class WebDAVStorage {
     }
   }
 
+  /** Short random id for this browser, so each device writes its own auto-sync file. */
+  deviceId() {
+    try {
+      let d = localStorage.getItem('leadmate-device-id');
+      if (!d) {
+        d = crypto.randomUUID().slice(0, 8);
+        localStorage.setItem('leadmate-device-id', d);
+      }
+      return d;
+    } catch {
+      return 'device';
+    }
+  }
+
   async autoSync(getData) {
     if (!this.config.enabled || !this.config.autoSync) {
       return;
@@ -213,7 +227,11 @@ class WebDAVStorage {
 
     try {
       const data = getData();
-      const filename = `leadmate-autosync-${new Date().toISOString().slice(0, 10)}.json`;
+      // An empty database (new device, "Start fresh") must never overwrite a real backup.
+      if (!data || (!data.leads?.length && !data.tasks?.length)) {
+        return;
+      }
+      const filename = `leadmate-autosync-${this.deviceId()}-${new Date().toISOString().slice(0, 10)}.json`;
       await this.uploadData(data, filename);
       console.log('Auto-sync completed:', filename);
     } catch (error) {
