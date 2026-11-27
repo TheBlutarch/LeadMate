@@ -177,7 +177,7 @@ Every branch ends on the "Interaction saved" sheet, which offers "Text them tomo
 
 ```mermaid
 flowchart TD
-  M["Channel · who wrote first · what was said"] --> CLR["Closes open reply checks and due texts"]
+  M["Channel · who wrote first · what was said"] --> CLR["Closes open reply checks and due check-in / nudge texts<br/>(payment, demo-reminder and renewal texts stay)"]
   CLR --> RO{"Lead was closed or No response?"}
   RO -->|"yes, outcome isn't NI / DNC"| RO2["Reopened as Follow up"]
   RO -->|"no"| MO
