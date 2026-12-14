@@ -1,5 +1,7 @@
 # LeadMate - CRM with Cloud Sync
 
+> **Team workspace:** LeadMate now syncs live between teammates through Supabase, with username/password sign-in, assignment, "who did what" and live "on a call" status. Setup and admin steps: [docs/team-setup.md](docs/team-setup.md).
+
 LeadMate is a personal CRM system for managing leads, follow-ups, and sales conversations. Now with WebDAV cloud synchronization!
 
 ## ✨ New Feature: WebDAV Cloud Sync
@@ -61,10 +63,9 @@ For detailed setup instructions, see [WEBDAV_SETUP.md](./WEBDAV_SETUP.md)
 ## 🔧 Technical Details
 
 - Pure JavaScript, no build step required
-- Progressive Web App (PWA) ready
-- localStorage for local data persistence
+- localStorage for local data persistence (the app asks the browser to keep it; clearing browser data still deletes it, so keep backups)
 - WebDAV protocol for cloud sync
-- Works offline (except cloud sync)
+- No service worker: the page needs a connection to load, but works without one once open (except cloud sync)
 
 ## 📦 Files
 
@@ -96,6 +97,7 @@ For detailed setup instructions, see [WEBDAV_SETUP.md](./WEBDAV_SETUP.md)
 - **401 Error**: Check username/password
 - **404 Error**: Verify WebDAV URL is correct
 - **403 Error**: Check storage quota and permissions
+- **"Failed to fetch"**: the server isn't allowing browser requests from the page's address (CORS). It must allow the exact origin you open LeadMate from (e.g. `https://you.github.io`) for the methods PROPFIND, GET and PUT and the headers `Authorization`, `Depth` and `Content-Type`. Opening `index.html` from disk or `localhost` won't work unless those origins are allowed too.
 - See [WEBDAV_SETUP.md](./WEBDAV_SETUP.md) for more help
 
 ### General Issues
