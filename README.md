@@ -1,5 +1,7 @@
 # LeadMate - CRM with Cloud Sync
 
+> **Team workspace:** LeadMate now syncs live between teammates through Supabase, with username/password sign-in, assignment, "who did what" and live "on a call" status. Setup and admin steps: [docs/team-setup.md](docs/team-setup.md).
+
 LeadMate is a personal CRM system for managing leads, follow-ups, and sales conversations. Now with WebDAV cloud synchronization!
 
 ## ✨ New Feature: WebDAV Cloud Sync

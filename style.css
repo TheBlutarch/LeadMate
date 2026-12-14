@@ -30,3 +30,22 @@
 .sheet .add-general{margin:14px 18px 0 0}.lead>.badge{align-self:flex-start;margin-top:2px}
 .send-row{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 6px}.send-btn{min-height:38px;border-radius:999px;padding:7px 14px;font-weight:650;color:#4d43c2}.contact-link{text-decoration:none;display:inline-flex;align-items:center;min-height:34px;border-radius:999px;padding:5px 13px;font-size:12px;font-weight:650;color:#4d43c2}.small-note{font-size:12px;margin:6px 0 0}.field-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.settings-sub{font-size:15px;margin:18px 0 0}#templateEditor textarea{min-height:70px;font-size:13px}
 .backup-nudge{margin:-12px 0 22px}.backup-nudge .send-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+
+/* ===== Team workspace ===== */
+html.team-locked #app,html.team-locked .sheet,html.team-locked .modal-backdrop{visibility:hidden}
+#teamLogin{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:var(--bg);z-index:100}
+.login-card{width:100%;max-width:360px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:26px 22px;box-shadow:0 10px 30px rgba(24,32,54,.08)}
+.login-card .brand{margin-bottom:18px}.login-card h1{margin:0 0 4px;font-size:24px}.login-card .muted{margin:0 0 18px}.login-card .primary{width:100%;margin-top:6px}
+.login-error{color:#b3261e;font-size:13px;min-height:18px;margin:4px 0}
+.team-bar{display:flex;align-items:center;gap:6px;margin-left:auto;margin-right:10px;font-size:12px;color:var(--muted)}
+.sync-dot{width:8px;height:8px;border-radius:50%;background:#b9bdcc;flex:0 0 auto}.sync-dot.ok{background:#2fae6b}.sync-dot.busy{background:#e0a040}.sync-dot.bad{background:#d64545}
+.sync-text{margin-right:4px;white-space:nowrap}@media(max-width:420px){.sync-text{display:none}}
+.team-face{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#ecebfa;color:#5046bd;font-size:11px;font-weight:800;border:2px solid #fff;flex:0 0 auto}
+.team-face.me{background:var(--brand);color:#fff}.team-face.on-call{box-shadow:0 0 0 2px #2fae6b}.team-face.sm{width:26px;height:26px;font-size:10px}
+.team-seg{display:inline-flex;background:#ecebf5;border-radius:12px;padding:3px;margin:0 0 12px;gap:2px}
+.team-seg button{min-height:34px;border:0;background:transparent;border-radius:9px;padding:6px 14px;font-weight:700;font-size:13px;color:var(--muted);cursor:pointer}
+.team-seg button.active{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(24,32,54,.1)}
+.team-meta{display:block;margin-top:3px;color:var(--muted);font-size:12px}
+.on-call-badge{display:inline-block;margin-top:5px;background:#e3f8ed;color:#23754e;font-size:11px;font-weight:750;border-radius:999px;padding:3px 9px}
+.activity-list{display:flex;flex-direction:column;gap:9px;max-height:360px;overflow:auto}
+.activity-row{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.35}.activity-row i{font-style:normal;color:var(--ink)}.activity-row small{display:block;color:var(--muted);font-size:11px}

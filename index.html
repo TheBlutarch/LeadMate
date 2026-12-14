@@ -7,7 +7,8 @@
   <link rel="icon" href="leadmate-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="leadmate-icon.svg" />
   <title>LeadMate — Follow-up, without friction</title>
-  <link rel="stylesheet" href="style.css?v=11" />
+  <script>if(window.fetch)document.documentElement.classList.add('team-locked')</script>
+  <link rel="stylesheet" href="style.css?v=12" />
 </head>
 <body>
   <div id="app">
@@ -68,7 +69,10 @@
   <div class="modal-backdrop" id="modalBackdrop"></div>
   <aside class="sheet" id="sheet"><div class="sheet-handle"></div><div id="sheetContent"></div></aside>
   <div id="toast"></div>
-  <script src="webdav-storage.js?v=11"></script>
-  <script src="app.js?v=11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="team-config.js?v=12"></script>
+  <script src="webdav-storage.js?v=12"></script>
+  <script src="app.js?v=12"></script>
+  <script src="team-sync.js?v=12"></script>
 </body>
 </html>
