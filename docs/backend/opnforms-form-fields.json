@@ -1,0 +1,284 @@
+[
+  {
+    "name": "Practice information",
+    "id": "654786bc-6ab7-47fd-8d7c-1d70e936bae3",
+    "type": "nf-text",
+    "required": false
+  },
+  {
+    "name": "Practice name",
+    "id": "b3521bc0-5771-431e-9d9c-a874c98a35ed",
+    "type": "text",
+    "required": true
+  },
+  {
+    "name": "Contact name",
+    "id": "f80371d0-132f-4faf-b548-9d553d1c0c02",
+    "type": "text",
+    "required": true
+  },
+  {
+    "name": "Contact email",
+    "id": "209ca33d-2771-4c12-bf13-98fa1b49b1dd",
+    "type": "email",
+    "required": false
+  },
+  {
+    "name": "Contact phone",
+    "id": "d0a7b88a-cab1-4b4b-853b-15fa84833331",
+    "type": "phone_number",
+    "required": true
+  },
+  {
+    "name": "Appointment type",
+    "id": "bc940574-451e-4b66-b91e-41c93db533f6",
+    "type": "select",
+    "required": false
+  },
+  {
+    "name": "Consultation info 1",
+    "id": "1eeab04e-136d-4951-a59a-770b1cb66f36",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Extra info",
+    "id": "90cfda6e-7ed0-4be9-a559-74059d313e3b",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Google profile",
+    "id": "755c7d21-aed6-4700-a696-72f5b597f8a6",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Instagram",
+    "id": "d3ba2b1e-9286-4571-9dd4-e490b3a160b9",
+    "type": "url",
+    "required": false
+  },
+  {
+    "name": "Doctor count",
+    "id": "af20961a-a597-4ad2-9379-48006837f4ab",
+    "type": "number",
+    "required": true
+  },
+  {
+    "name": "Doctor name 1",
+    "id": "e48cc901-a01d-4fd6-9a85-2f90dde27c12",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Doctor name 2",
+    "id": "fe3941f3-4731-4a2c-a450-8fc4ea3a3212",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Doctor name 3",
+    "id": "83d0ba31-0cb4-42ae-a70c-ceb0c3bfd4d1",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Doctor name 4",
+    "id": "bfbeef00-e5c9-48e2-a25d-3318a57ee034",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Doctor name 5",
+    "id": "d4c6f797-88f9-494a-8177-348f60a7b674",
+    "type": "text",
+    "required": null
+  },
+  {
+    "name": "Specialization 1",
+    "id": "e2ec8f79-b550-416a-bb00-6b42379d6839",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Specialization 2",
+    "id": "8f8661b2-7620-4a2d-baea-4dfefdfc83a0",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Specialization 3",
+    "id": "bcf38b9f-8419-44cd-85aa-2fe6112fbbd3",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Specialization 4",
+    "id": "fda8e2bd-df5e-4a9f-8a49-15f7f6fdb758",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Specialization 5",
+    "id": "bcdd64dc-181d-4128-87ad-8f0ced22abb9",
+    "type": "text",
+    "required": null
+  },
+  {
+    "name": "Custom specialty 1",
+    "id": "ee1f937d-06e1-40a1-a1fe-6cd112733ec4",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Custom specialty 2",
+    "id": "af1fe8b3-389c-4c5c-8b16-c40fe0f8fefb",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Custom specialty 3",
+    "id": "d9fde737-5663-4ac8-b2a4-ad9092ec637e",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Custom specialty 4",
+    "id": "4ee06dc6-cd2d-4cd6-9e4c-f13f04fbd06b",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Custom speciality 5",
+    "id": "22fc608d-343c-4300-bc78-1fd40e865e18",
+    "type": "text",
+    "required": null
+  },
+  {
+    "name": "Offline rate 1",
+    "id": "940de0c5-019b-40e6-ae3d-acdd59b02d6f",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Offline rate 2",
+    "id": "d440c7c5-5cf9-4bcc-acaf-4f3326dbea98",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Offline rate 3",
+    "id": "84075fa4-e1ab-4b8f-841b-33bbce68286e",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Offline rate 4",
+    "id": "a0fb4ce2-f093-426a-a05b-92663b798f60",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Offline rate 5",
+    "id": "4be72ccf-8bf1-4261-b8ca-e79a0d3ec5fe",
+    "type": "text",
+    "required": null
+  },
+  {
+    "name": "Offline schedule 1",
+    "id": "cdce79e6-c4e7-4154-bd91-51c54f8f94cf",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Offline schedule 2",
+    "id": "9ad316bd-f1c7-4e2f-b3d9-7523f33e7399",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Offline schedule 3",
+    "id": "fa2176bd-d681-4ccd-8258-989254154afd",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Offline schedule 4",
+    "id": "9e282ab9-4b14-496b-8226-61e2b55b7422",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Offline schedule 5",
+    "id": "6a1a5437-a39e-4a2b-ad4e-24b66deecca4",
+    "type": "text",
+    "required": null
+  },
+  {
+    "name": "Online rate 1",
+    "id": "9e19ec23-87bb-4b00-9a38-683aa4205d7d",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Online rate 2",
+    "id": "f4ca46cb-6019-4a3d-a8ef-4bbfa61c4e71",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Online rate 3",
+    "id": "bb1e909a-6f69-41ce-916c-a28cabad2a46",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Online rate 4",
+    "id": "39a33b36-a418-43de-8f47-df89c0235c5c",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Online rate 5",
+    "id": "96f8f3e7-fa7a-4e26-b893-9e61bbbf452b",
+    "type": "text",
+    "required": null
+  },
+  {
+    "name": "Online schedule 1",
+    "id": "f13e49ea-d307-4ad4-b15f-ea7e20f69b97",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Online schedule 2",
+    "id": "99e5bcba-8ee8-4360-a407-e30de2e8c3e0",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Online schedule 3",
+    "id": "5f65fb7c-e9f3-47f5-b550-7a433f4f9666",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Online schedule 4",
+    "id": "13ca88cc-0540-4dd5-b8d0-4b8d1aeef99e",
+    "type": "text",
+    "required": false
+  },
+  {
+    "name": "Online schedule 5",
+    "id": "e74a0d6b-0ea7-46d6-8c04-cc833685036c",
+    "type": "text",
+    "required": null
+  },
+  {
+    "name": "Social content",
+    "id": "4f4fccb4-28d8-4039-bfda-8e56a9356eb5",
+    "type": "text",
+    "required": false
+  }
+]
