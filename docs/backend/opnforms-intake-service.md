@@ -235,6 +235,8 @@ Environment variables on the VPS. Keep them out of git.
 
 Everything else lives in the database, and admins edit it in the app under Settings → Website form & WhatsApp.
 
+> **Being replaced.** The `initial_*` columns below are superseded by the `form_lead_created` automation and synced templates. See [`docs/whatsapp-templates-campaigns.md`](../whatsapp-templates-campaigns.md) §4.5 and §4.11. They keep working until migration 11 removes them.
+
 | `intake_settings` column | Meaning |
 |---|---|
 | `default_assignee_id` | Who gets new form leads and their first call |
@@ -249,6 +251,8 @@ Everything else lives in the database, and admins edit it in the app under Setti
 The sending window comes from `whatsapp_send_preferences`. The default is 18:00–20:00 `Asia/Kolkata`; `allowed_days` is optional, with 0 = Sunday.
 
 ## 7. Contract with the existing WhatsApp sender
+
+> **Extended.** Rows queued after migration 10 can carry `template_id` instead of `content.template`. The sender must render them through `render_whatsapp_message` first. The full contract is §3 of [`docs/whatsapp-templates-campaigns.md`](../whatsapp-templates-campaigns.md). The steps below remain correct for legacy rows (`template_id is null`).
 
 The intake service never talks to the BSP. It only inserts rows that the existing sender picks up. **The sender must:**
 
