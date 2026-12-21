@@ -77,7 +77,15 @@ class AutoSlotsLine extends StatelessWidget {
 /// `key=value` lines. Edits [values] in place. Call [ValuesEditorState.commit]
 /// before saving: it parses the Advanced text and returns the problems.
 class ValuesEditor extends StatefulWidget {
-  const ValuesEditor({super.key, required this.template, required this.values, this.onChanged, this.optional = false, this.enabled = true});
+  const ValuesEditor({
+    super.key,
+    required this.template,
+    required this.values,
+    this.onChanged,
+    this.optional = false,
+    this.enabled = true,
+    this.warnMissing = false,
+  });
   final WaTemplate template;
   final Map<String, String?> values;
   final VoidCallback? onChanged;
@@ -85,6 +93,10 @@ class ValuesEditor extends StatefulWidget {
   /// Defaults (Settings) may be left empty; values for a send may not.
   final bool optional;
   final bool enabled;
+
+  /// Show missing or invalid values as you go, not only on save. For a saved
+  /// setup (the first message), where a re-sync can add a variable (docs §5.4).
+  final bool warnMissing;
 
   @override
   State<ValuesEditor> createState() => ValuesEditorState();
@@ -263,6 +275,15 @@ class ValuesEditorState extends State<ValuesEditor> {
             padding: const EdgeInsets.only(bottom: 4),
             child: Text(e, style: const TextStyle(color: LmColors.danger, fontSize: 13)),
           ),
+        if (errors.isEmpty && widget.warnMissing && !widget.optional)
+          for (final e in checkValues(t, widget.values))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                e,
+                style: const TextStyle(color: LmColors.overdueFg, fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ),
       ],
     );
   }

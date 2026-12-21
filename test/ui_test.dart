@@ -330,4 +330,19 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await _done(tester, ws);
   });
+
+  testWidgets('First message: a missing value is flagged before saving (docs §5.4)', (tester) async {
+    final (ws, _) = await _pump(tester);
+    await _tab(tester, 'Settings');
+    await tester.pumpAndSettle();
+    final price = find.widgetWithText(TextField, '4,999');
+    await tester.ensureVisible(price);
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a value for {{price}}'), findsNothing);
+    await tester.enterText(price, '');
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a value for {{price}}'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await _done(tester, ws);
+  });
 }

@@ -737,7 +737,7 @@ class _IntakeCardState extends State<_IntakeCard> {
           if (t == null && auto.enabled && legacy == null) const Notice(body: 'No template chosen, so no first message is sent.'),
           if (t != null && !t.isSendable) Notice(title: 'This template can’t be sent (${templateStatus(t).label})', body: 'No first message is being sent.'),
           if (t != null) ...[
-            ValuesEditor(key: editor, template: t, values: values, onChanged: () => setState(() => revision++)),
+            ValuesEditor(key: editor, template: t, values: values, warnMissing: auto.enabled, onChanged: () => setState(() => revision++)),
             AutoSlotsLine(t),
             WaPreviewBox(template: t, values: values, revision: revision, leads: formLeads.isEmpty ? null : formLeads.take(30).toList()),
           ],

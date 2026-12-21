@@ -975,9 +975,10 @@ Where the app differs from §5.1–5.9, or decides something they leave open:
   - shown on Today even when the lead is closed (Not interested, Can't afford, Do not call): they wrote to us;
   - closed automatically by a logged conversation (`replied`) or a call (`spoke`), like reply checks;
   - the sheet also has **We spoke on a call** and **Open <lead>**.
+- **First-message card:** while the switch is on, missing or invalid values ("Enter a value for {{city}}") are listed in amber as soon as they're missing, e.g. after a re-sync adds a variable. Save shows them in red and doesn't save. The campaign wizard checks them when you press Next.
 - **Select mode:** the disabled-row reason uses the teammate's first name ("Assigned to Asha"), like the rest of the app. **Select all** only adds selectable rows.
 - **Demo mode** (`MemoryRepository.demo`): templates `opd_offer`, `opd_offer_v1`, `welcome_doctor`, a positional template, a paused, an unsupported, an unknown-`_auto` and a hidden booking template; the first-message automation; a finished campaign; a reply from Rao Skin Clinic with its task. Previews are rendered locally with the same auto-field rules as `whatsapp_auto_value()`. **Sync now** completes after 2 seconds.
-- **Tests:** `test/engine_test.dart` group `whatsapp` (10 tests: D11, Advanced editor, value checks, status tones, reply tasks, select rules, demo campaign) and 4 widget tests in `test/ui_test.dart` (§6.2 items 2–3, reply task, People → campaign, Settings → template sheet). 40 app tests in total.
+- **Tests:** `test/engine_test.dart` group `whatsapp` (10 tests: D11, Advanced editor, value checks, status tones, reply tasks, select rules, demo campaign) and 5 widget tests in `test/ui_test.dart` (§6.2 items 2–3, reply task, People → campaign, Settings → template sheet, the first-message missing-value warning). 41 app tests in total.
 
 ### 5.10 What is *not* changing
 
