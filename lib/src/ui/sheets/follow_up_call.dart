@@ -75,7 +75,11 @@ class HistoryEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = WorkspaceScope.of(context);
-    final answers = x.data.entries.where((e) => e.value != null && e.value != '' && e.value != false && e.key != 'notes' && e.key != 'form');
+    // WhatsApp replies and opt-outs keep the raw message in data (number, ids): show only the text.
+    final inbound = x.kind == 'whatsapp_reply' || x.kind == 'whatsapp_opt_out';
+    final answers = inbound
+        ? const <MapEntry<String, dynamic>>[]
+        : x.data.entries.where((e) => e.value != null && e.value != '' && e.value != false && e.key != 'notes' && e.key != 'form');
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
@@ -92,7 +96,9 @@ class HistoryEntry extends StatelessWidget {
             iconColor: LmColors.noticeFg,
             collapsedIconColor: LmColors.noticeFg,
             title: Text(
-              '${x.interactionDate} · ${x.label} · ${x.outcome ?? 'No outcome'} · by ${ws.nameOf(x.userId, you: false)}',
+              inbound
+                  ? '${x.interactionDate} · ${x.label}${x.kind == 'whatsapp_reply' ? ': ${x.summary}' : ''}'
+                  : '${x.interactionDate} · ${x.label} · ${x.outcome ?? 'No outcome'} · by ${ws.nameOf(x.userId, you: false)}',
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: LmColors.noticeFg),
             ),
             children: [
@@ -101,7 +107,7 @@ class HistoryEntry extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Answers / notes', style: TextStyle(fontWeight: FontWeight.w700)),
+                    Text(inbound ? 'Message' : 'Answers / notes', style: const TextStyle(fontWeight: FontWeight.w700)),
                     Text(x.summary.isNotEmpty ? x.summary : (x.data['notes'] ?? 'Not recorded').toString()),
                     for (final e in answers) Text('${e.key}: ${_show(e.value)}'),
                     if (x.nextActionDate != null) Text('Next action: ${whenLabel(x.nextActionDate, x.nextActionTime)}'),

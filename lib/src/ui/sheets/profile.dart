@@ -14,6 +14,7 @@ import 'follow_up_call.dart';
 import 'lead_sheets.dart';
 import 'start.dart';
 import 'task_sheets.dart';
+import '../whatsapp/campaigns.dart';
 
 void showProfile(Workspace ws, String leadId) {
   final l = ws.lead(leadId);
@@ -134,8 +135,9 @@ class _ProfileSheetState extends State<ProfileSheet> {
         for (final m in messages)
           _AutoMessage(
             m,
+            onOpenCampaign: m.campaignId == null ? null : () => Sheets.show(ws, CampaignDetailSheet(m.campaignId!)),
             onCancel: () async {
-              if (await confirm('Cancel the automatic WhatsApp message to ${l.name}?', ok: 'Cancel message', danger: true)) {
+              if (await confirm('Cancel the scheduled WhatsApp message to ${l.name}?', ok: 'Cancel message', danger: true)) {
                 ws.cancelMessage(l.id, m.id);
               }
             },
@@ -215,9 +217,10 @@ class _FormDetails extends StatelessWidget {
 }
 
 class _AutoMessage extends StatelessWidget {
-  const _AutoMessage(this.m, {required this.onCancel});
+  const _AutoMessage(this.m, {required this.onCancel, this.onOpenCampaign});
   final WaMessage m;
   final VoidCallback onCancel;
+  final VoidCallback? onOpenCampaign;
 
   @override
   Widget build(BuildContext context) {
@@ -233,6 +236,12 @@ class _AutoMessage extends StatelessWidget {
       'cancelled' => 'Cancelled',
       _ => m.status,
     };
+    final title = switch (m.purpose) {
+      'initial_outreach' => 'Automatic WhatsApp welcome',
+      'campaign' => 'WhatsApp campaign',
+      _ => 'WhatsApp message',
+    };
+    final values = m.valuesShown;
     return Notice(
       ai: true,
       child: Row(
@@ -242,15 +251,17 @@ class _AutoMessage extends StatelessWidget {
               TextSpan(
                 children: [
                   TextSpan(
-                    text: m.purpose == 'initial_outreach' ? 'Automatic WhatsApp welcome' : 'WhatsApp message',
+                    text: title,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   if (m.templateName != null) TextSpan(text: ' · ${m.templateName}'),
-                  TextSpan(text: '\n$status'),
+                  TextSpan(text: '\n$status${m.repliedAt != null ? ' · Replied${at(m.repliedAt)}' : ''}'),
+                  if (values.isNotEmpty) TextSpan(text: '\n${values.entries.map((e) => '${e.key}: ${e.value}').join(' · ')}'),
                 ],
               ),
             ),
           ),
+          if (onOpenCampaign != null) TextButton(onPressed: onOpenCampaign, child: const Text('Campaign')),
           if (m.status == 'scheduled') TextButton(onPressed: onCancel, child: const Text('Cancel')),
         ],
       ),

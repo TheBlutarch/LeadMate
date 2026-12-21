@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/repository.dart';
 import '../../domain/templates.dart';
+import '../../domain/wa_values.dart';
 import '../../models.dart';
 import '../../state/workspace.dart';
 import '../../theme.dart';
@@ -11,6 +12,8 @@ import '../../util/dates.dart';
 import '../common.dart';
 import '../home_shell.dart';
 import '../sheet.dart';
+import '../whatsapp/template_sheet.dart';
+import '../whatsapp/wa_widgets.dart';
 
 class SettingsView extends StatelessWidget {
   const SettingsView({super.key});
@@ -25,6 +28,7 @@ class SettingsView extends StatelessWidget {
         const _TeamCard(),
         const _ContextCard(),
         const _TextingCard(),
+        const _TemplatesCard(),
         if (ws.isAdmin) const _IntakeCard(),
         _Card(
           title: 'Call scripts',
@@ -486,6 +490,90 @@ class _TextingCardState extends State<_TextingCard> {
   }
 }
 
+// ----------------------------------------------------------------------------- WhatsApp templates
+
+class _TemplatesCard extends StatefulWidget {
+  const _TemplatesCard();
+  @override
+  State<_TemplatesCard> createState() => _TemplatesCardState();
+}
+
+class _TemplatesCardState extends State<_TemplatesCard> {
+  bool showAll = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) WorkspaceScope.read(context).loadWhatsApp();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = WorkspaceScope.of(context);
+    final all = ws.waTemplates;
+    final shown = (all ?? const []).where((t) => showAll || (!t.hidden && t.removedAt == null)).toList();
+    final sync = ws.lastSync;
+    final syncLine = sync == null
+        ? 'Never synced'
+        : sync.running
+        ? 'Syncing…'
+        : sync.error != null
+        ? 'Last sync failed ${relativeTime(sync.completedAt!, DateTime.now())}: ${sync.error}'
+        : 'Synced ${relativeTime(sync.completedAt!, DateTime.now())}: ${sync.summary}';
+    return _Card(
+      title: 'WhatsApp templates',
+      text: 'The templates approved for your WhatsApp number. They are used for the first message to website leads and for campaigns.',
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(syncLine, style: TextStyle(fontSize: 13, color: sync?.error != null && !(sync?.running ?? false) ? LmColors.danger : LmColors.muted)),
+            ),
+            if (ws.isAdmin) ...[
+              const SizedBox(width: 9),
+              LmButton.secondary('Sync now', small: true, busy: sync?.running ?? false, onPressed: ws.requestTemplateSync),
+            ],
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (all == null) const Muted('Loading…', size: 13),
+        if (ws.waError != null) Notice(title: 'Templates aren’t available', body: ws.waError),
+        if (all != null && ws.waError == null && shown.isEmpty)
+          Muted(ws.isAdmin ? 'No templates yet. Press Sync now to fetch them.' : 'No templates yet. Ask an admin to sync them.', size: 13),
+        for (final t in shown)
+          InkWell(
+            onTap: () => Sheets.show(ws, TemplateSheet(t.id)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${t.title}${t.hidden ? ' · hidden' : ''}',
+                          style: TextStyle(fontWeight: FontWeight.w600, color: t.hidden || t.removedAt != null ? LmColors.muted : LmColors.ink),
+                        ),
+                        if (t.category != null) Text(categoryLabel(t.category), style: const TextStyle(fontSize: 12, color: LmColors.muted)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TemplateStatusChip(t, maxWidth: 190),
+                ],
+              ),
+            ),
+          ),
+        if (all != null && all.any((t) => t.hidden || t.removedAt != null))
+          CheckRow('Show hidden and deleted templates', value: showAll, onChanged: (v) => setState(() => showAll = v)),
+      ],
+    );
+  }
+}
+
 // ----------------------------------------------------------------------------- website form + WhatsApp (admins)
 
 class _IntakeCard extends StatefulWidget {
@@ -498,9 +586,16 @@ class _IntakeCardState extends State<_IntakeCard> {
   bool loaded = false;
   IntakeSettings? s;
   SendPrefs p = SendPrefs();
-  final template = TextEditingController(), language = TextEditingController(), params = TextEditingController(), tz = TextEditingController();
+  final tz = TextEditingController();
   final followDays = TextEditingController(), cc = TextEditingController();
   bool busy = false;
+
+  // The first WhatsApp message (whatsapp_automations, trigger form_lead_created).
+  WaAutomation auto = WaAutomation();
+  Map<String, String?> values = {};
+  final editor = GlobalKey<ValuesEditorState>();
+  int revision = 0;
+  String? autoError;
 
   @override
   void initState() {
@@ -510,7 +605,7 @@ class _IntakeCardState extends State<_IntakeCard> {
 
   @override
   void dispose() {
-    for (final c in [template, language, params, tz, followDays, cc]) {
+    for (final c in [tz, followDays, cc]) {
       c.dispose();
     }
     super.dispose();
@@ -522,6 +617,13 @@ class _IntakeCardState extends State<_IntakeCard> {
     try {
       final i = await ws.repo.intakeSettings(ws.org!.id);
       final prefs = await ws.repo.sendPrefs(ws.org!.id);
+      await ws.loadWhatsApp();
+      WaAutomation? a;
+      try {
+        a = await ws.repo.automation('form_lead_created');
+      } catch (e) {
+        autoError = describeError(e); // before migration 10
+      }
       final system = ws.members.where((m) => m.isSystem);
       final si =
           i ?? (system.isEmpty ? null : IntakeSettings(defaultAssigneeId: ws.me.id, systemUserId: system.first.id, defaultCountryCode: ws.org!.countryCode));
@@ -529,9 +631,8 @@ class _IntakeCardState extends State<_IntakeCard> {
       setState(() {
         s = si;
         p = prefs ?? SendPrefs();
-        template.text = si?.initialTemplateName ?? '';
-        language.text = si?.initialTemplateLanguage ?? 'en';
-        params.text = (si?.initialTemplateParams ?? ['first_name']).join(', ');
+        auto = a ?? WaAutomation(enabled: si?.initialMessageEnabled ?? true);
+        _pickTemplate(ws, auto.templateId, keep: auto.variableValues);
         followDays.text = '${si?.followUpDays ?? 0}';
         cc.text = si?.defaultCountryCode ?? '91';
         tz.text = p.timezone;
@@ -543,12 +644,22 @@ class _IntakeCardState extends State<_IntakeCard> {
     }
   }
 
+  /// Chooses the first-message template; its value fields start from the
+  /// template's defaults (or what was saved for it).
+  void _pickTemplate(Workspace ws, String? id, {Map<String, String>? keep}) {
+    auto.templateId = id;
+    final t = ws.template(id);
+    values = t == null ? {} : Map<String, String?>.from(startingValues(t, keep));
+    revision++;
+  }
+
   Future<void> _save(Workspace ws) async {
     final x = s!;
+    final t = ws.template(auto.templateId);
+    if (t != null && auto.enabled && (editor.currentState?.commit() ?? const []).isNotEmpty) {
+      return showToast('Fix the first message’s values first.');
+    }
     x
-      ..initialTemplateName = template.text.trim().isEmpty ? null : template.text.trim()
-      ..initialTemplateLanguage = language.text.trim().isEmpty ? 'en' : language.text.trim()
-      ..initialTemplateParams = params.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList()
       ..followUpDays = (int.tryParse(followDays.text.trim()) ?? 0).clamp(0, 30)
       ..defaultCountryCode = cc.text.replaceAll(RegExp(r'\D'), '').isEmpty ? '91' : cc.text.replaceAll(RegExp(r'\D'), '');
     p.timezone = tz.text.trim().isEmpty ? 'Asia/Kolkata' : tz.text.trim();
@@ -557,12 +668,83 @@ class _IntakeCardState extends State<_IntakeCard> {
     try {
       await ws.repo.saveIntakeSettings(ws.org!.id, x);
       await ws.repo.saveSendPrefs(ws.org!.id, p);
+      if (autoError == null) {
+        auto.variableValues = t == null
+            ? {}
+            : {
+                for (final sl in t.manualSlots)
+                  if ((values[sl.key] ?? '').trim().isNotEmpty) sl.key: values[sl.key]!.trim(),
+              };
+        await ws.repo.saveAutomation(ws.org!.id, auto);
+      }
       showToast('Website form settings saved.');
     } catch (e) {
       showToast('Not saved: ${describeError(e)}');
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  /// "First WhatsApp message to new website leads" (docs §5.4).
+  Widget _firstMessage(Workspace ws) {
+    final t = ws.template(auto.templateId);
+    final choices = [...ws.sendableTemplates, if (t != null && !t.isSendable) t];
+    final formLeads = ws.db.leads.values.where((l) => l.fromWebsiteForm).toList()
+      ..sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
+    final legacy = s?.initialTemplateName;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text('First WhatsApp message to new website leads', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+            ),
+            Switch(
+              value: auto.enabled,
+              activeThumbColor: Colors.white,
+              activeTrackColor: LmColors.brand,
+              onChanged: autoError != null ? null : (v) => setState(() => auto.enabled = v),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (autoError != null) Notice(title: 'Not available yet', body: 'WhatsApp templates aren’t set up in the database yet ($autoError).'),
+        if (autoError == null) ...[
+          LmField(
+            label: 'Template',
+            child: DropdownButtonFormField<String?>(
+              key: ValueKey('first-${auto.templateId}-${choices.length}'),
+              initialValue: auto.templateId,
+              isExpanded: true,
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('None')),
+                for (final c in choices)
+                  DropdownMenuItem<String?>(
+                    value: c.id,
+                    child: Text(c.title, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _pickTemplate(ws, v)),
+            ),
+          ),
+          if (t == null && auto.enabled && legacy != null)
+            Notice(
+              body:
+                  'Still using the old setting: template $legacy (${s!.initialTemplateLanguage}) with ${s!.initialTemplateParams.join(', ')}. '
+                  'Pick a template here to replace it.',
+            ),
+          if (t == null && auto.enabled && legacy == null) const Notice(body: 'No template chosen, so no first message is sent.'),
+          if (t != null && !t.isSendable) Notice(title: 'This template can’t be sent (${templateStatus(t).label})', body: 'No first message is being sent.'),
+          if (t != null) ...[
+            ValuesEditor(key: editor, template: t, values: values, onChanged: () => setState(() => revision++)),
+            AutoSlotsLine(t),
+            WaPreviewBox(template: t, values: values, revision: revision, leads: formLeads.isEmpty ? null : formLeads.take(30).toList()),
+          ],
+        ],
+        const SizedBox(height: 6),
+      ],
+    );
   }
 
   @override
@@ -572,12 +754,12 @@ class _IntakeCardState extends State<_IntakeCard> {
     return _Card(
       title: 'Website form & WhatsApp',
       text:
-          'New enquiries from the website form become leads automatically, get a first call task and — if a template is set — '
-          'an automatic WhatsApp welcome in the next sending window.',
+          'New enquiries from the website form become leads automatically, get a first call task and — if a template is chosen — '
+          'an automatic WhatsApp message in the next sending window. Campaigns use the same sending window.',
       children: [
         if (!loaded) const Muted('Loading…', size: 13),
         if (loaded && s == null)
-          const Notice(title: 'Not set up yet', body: 'Create the “Website form” system user first (docs/production-setup.md, step 3), then come back here.'),
+          const Notice(title: 'Not set up yet', body: 'Create the “MedCortico Bot” system user first (docs/production-setup.md, step 3), then come back here.'),
         if (loaded && s != null) ...[
           LmField(
             label: 'New form leads go to',
@@ -605,51 +787,7 @@ class _IntakeCardState extends State<_IntakeCard> {
               ),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Text('Send an automatic WhatsApp welcome', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                ),
-                Switch(
-                  value: s!.initialMessageEnabled,
-                  activeThumbColor: Colors.white,
-                  activeTrackColor: LmColors.brand,
-                  onChanged: (v) => setState(() => s!.initialMessageEnabled = v),
-                ),
-              ],
-            ),
-          ),
-          LmField(
-            label: 'Approved template name',
-            child: TextField(controller: template, decoration: hint('Empty = send nothing')),
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: LmField(
-                  label: 'Template language',
-                  child: TextField(controller: language, decoration: hint('en')),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 2,
-                child: LmField(
-                  label: 'Body variables, in order',
-                  child: TextField(controller: params, decoration: hint('first_name')),
-                ),
-              ),
-            ],
-          ),
-          const Padding(
-            padding: EdgeInsets.only(bottom: 13),
-            child: Text(
-              'Variables: first_name, name, contact_name, practice_name, interest, or any form field.',
-              style: TextStyle(fontSize: 12, color: LmColors.muted),
-            ),
-          ),
+          _firstMessage(ws),
           const Text('Sending window', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
           Row(

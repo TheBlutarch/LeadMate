@@ -226,7 +226,10 @@ class Engine {
       l.demoDate = null;
     }
     if (!missed) {
-      for (final t in tx.openTasksOf(leadId).where((t) => t.type == 'reply_check' || (t.type == 'text' && t.template == 'tried_calling'))) {
+      for (final t
+          in tx
+              .openTasksOf(leadId)
+              .where((t) => t.type == 'reply_check' || t.type == 'whatsapp_reply' || (t.type == 'text' && t.template == 'tried_calling'))) {
         done(t, 'spoke');
       }
       if (l.status == 'no-response') l.status = 'follow-up';
@@ -614,6 +617,7 @@ class Engine {
             .where(
               (t) =>
                   t.type == 'reply_check' ||
+                  t.type == 'whatsapp_reply' ||
                   (t.type == 'text' && t.dueDate.compareTo(today) <= 0 && !const ['payment', 'demo_reminder', 'renewal'].contains(t.template)),
             )) {
       done(t, 'replied');

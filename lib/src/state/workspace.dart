@@ -45,6 +45,21 @@ class Workspace extends ChangeNotifier {
   String peopleFilter = 'active';
   String peopleQuery = '';
 
+  /// People → Select (for Send WhatsApp).
+  bool selecting = false;
+  final Set<String> selected = {};
+
+  // WhatsApp templates and campaigns (loaded when a screen needs them).
+  List<WaTemplate>? waTemplates; // null until loaded
+  List<AutoField> autoFields = [];
+  SyncRequest? lastSync;
+  String? waError;
+
+  /// Bumped when campaigns or the first-message automation change (Realtime),
+  /// so screens showing them reload.
+  int waVersion = 0;
+  Timer? _waReload;
+
   StreamSubscription<RowChange>? _sub;
   Future<void> _writes = Future.value();
   int _pendingWrites = 0;
@@ -119,6 +134,7 @@ class Workspace extends ChangeNotifier {
     _disposed = true;
     _sub?.cancel();
     _clock?.cancel();
+    _waReload?.cancel();
     repo.dispose();
     super.dispose();
   }
@@ -163,6 +179,12 @@ class Workspace extends ChangeNotifier {
         } else {
           db.putInteraction(Interaction.fromJson(r));
         }
+      case 'whatsapp_templates' || 'whatsapp_sync_requests':
+        _waReload?.cancel();
+        _waReload = Timer(const Duration(milliseconds: 300), () => loadWhatsApp(force: true));
+        return;
+      case 'whatsapp_campaigns' || 'whatsapp_automations':
+        waVersion++;
       case 'whatsapp_messages':
         final leadId = r['lead_id']?.toString();
         if (leadId != null && messagesByLead.containsKey(leadId) && c.type != 'delete') {
@@ -300,6 +322,8 @@ class Workspace extends ChangeNotifier {
       if (t.leadId == null) return true;
       final l = db.leads[t.leadId];
       if (l == null) return false;
+      // A WhatsApp reply needs an answer even from a closed lead (they wrote to us).
+      if (t.type == 'whatsapp_reply') return true;
       return !isClosedStatus(l.status) || (t.isReengage && l.status != 'do-not-call');
     }).toList()..sort((a, b) => a.sortKey.compareTo(b.sortKey));
     return out;
@@ -465,6 +489,74 @@ class Workspace extends ChangeNotifier {
     } catch (e) {
       toast(describeError(e));
     }
+  }
+
+  /// Templates, auto fields and the latest sync. Cheap to call: loads once
+  /// unless [force] (Realtime calls it with force when they change).
+  Future<void> loadWhatsApp({bool force = false}) async {
+    if (waTemplates != null && !force) return;
+    try {
+      final results = await Future.wait<dynamic>([repo.templates(includeRemoved: true), repo.autoFields(), repo.latestSync()]);
+      waTemplates = results[0] as List<WaTemplate>;
+      autoFields = results[1] as List<AutoField>;
+      lastSync = results[2] as SyncRequest?;
+      waError = null;
+    } catch (e) {
+      waTemplates ??= const [];
+      waError = describeError(e);
+    }
+    _notify();
+  }
+
+  WaTemplate? template(String? id) => id == null ? null : waTemplates?.where((t) => t.id == id).firstOrNull;
+  List<WaTemplate> get sendableTemplates => (waTemplates ?? const <WaTemplate>[]).where((t) => t.isSendable).toList();
+  AutoField? autoField(String? key) => autoFields.where((f) => f.key == key).firstOrNull;
+
+  Future<void> requestTemplateSync() async {
+    try {
+      await repo.requestTemplateSync();
+      lastSync = await repo.latestSync();
+      _notify();
+    } catch (e) {
+      toast(describeError(e));
+    }
+  }
+
+  // ----------------------------------------------------------------------- People selection
+
+  /// Why [l] can't be picked for a WhatsApp campaign, or null if it can.
+  String? whyNotSelectable(Lead l) {
+    if ((l.phone ?? '').trim().isEmpty) return 'No phone number';
+    if (l.status == 'do-not-call') return 'Do not call';
+    if (!isAdmin && l.assignedTo != _me.id) return 'Assigned to ${nameOf(l.assignedTo, you: false)}';
+    return null;
+  }
+
+  void startSelecting() {
+    selecting = true;
+    selected.clear();
+    // Members can only message their own leads: start from those.
+    if (!isAdmin && people.length > 1) peopleFilter = 'mine';
+    _notify();
+  }
+
+  void stopSelecting() {
+    selecting = false;
+    selected.clear();
+    _notify();
+  }
+
+  void toggleSelected(String leadId) {
+    selected.contains(leadId) ? selected.remove(leadId) : selected.add(leadId);
+    _notify();
+  }
+
+  /// Every selectable lead in the current filter and search.
+  List<Lead> get selectableInView => filteredLeads().where((l) => whyNotSelectable(l) == null).toList();
+
+  void selectAllInView() {
+    selected.addAll(selectableInView.map((l) => l.id));
+    _notify();
   }
 }
 

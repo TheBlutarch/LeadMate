@@ -1,7 +1,7 @@
 # OpnForms intake service: spec
 
 **Audience:** backend team (service runs on our Oracle VPS)
-**Status:** implemented in the `medcortico_business` repo: `POST /api/v1/webhooks/opnforms/leads` (`app/services/leadmate_webhook_service.py`). The §7 WhatsApp sender (`app/services/leadmate_whatsapp_sender.py`, every 5 min) and the Spring Edge status webhook (`POST /api/v1/webhooks/springedge/status`) are implemented there too, but only on the `alpha`/`beta` branches (test server); production gets them with the WhatsApp feature (`docs/whatsapp-templates-campaigns.md` §7). Not implemented: the durable spool in §5.1 (a failed call returns 5xx and must be retried from OpnForms) and the rate limit in §2 (the 256 KB body limit is in place).
+**Status:** implemented in the `medcortico_business` repo: `POST /api/v1/webhooks/opnforms/leads` (`app/services/leadmate_webhook_service.py`). The §7 WhatsApp sender (`app/services/leadmate_whatsapp_sender.py`, every 60 s since the WhatsApp templates change) and the Spring Edge status webhook (`POST /api/v1/webhooks/springedge/status`) are implemented there too, but only on the `alpha`/`beta` branches (test server); production gets them with the WhatsApp feature (`docs/whatsapp-templates-campaigns.md` §7). Not implemented: the durable spool in §5.1 (a failed call returns 5xx and must be retried from OpnForms) and the rate limit in §2 (the 256 KB body limit is in place).
 **Database side:** done, in `supabase/sql/09_production_rewrite.sql` and tested by `supabase/tests/run.sh`
 
 ## 1. What it does

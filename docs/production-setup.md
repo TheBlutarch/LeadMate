@@ -5,8 +5,8 @@ These steps take an empty Supabase project, with the baseline schema already in 
 ## 1. Database
 
 1. **Baseline.** Run the baseline scripts in `supabase/sql/baseline/` (01, 02, 03, 04, 06, 07, 08) if the project doesn't have them yet. Skip `05-seed-data.sql`.
-2. **Migration.** Run `supabase/sql/09_production_rewrite.sql` in the SQL editor. It runs as a single transaction and is safe to re-run.
-3. **Optional local check.** `supabase/tests/run.sh` applies the same SQL to a throwaway Postgres in Docker and runs 51 security and intake checks.
+2. **Migrations.** Run `supabase/sql/09_production_rewrite.sql`, then `supabase/sql/10_whatsapp_templates_campaigns.sql`, in the SQL editor. Each runs as a single transaction and is safe to re-run. If 09 is ever re-run, re-run 10 after it (10 replaces two of 09's functions).
+3. **Optional local check.** `supabase/tests/run.sh` applies the same SQL to a throwaway Postgres in Docker and runs 147 security, intake and WhatsApp checks.
 
 ## 2. Organization and first admin
 
@@ -36,11 +36,18 @@ From then on, admins invite everyone else from **Settings → Team**. An invitee
 ## 3. Website form intake (OpnForms)
 
 1. Set the organization name at the top of `supabase/sql/tools/setup_form_intake.sql` and run it. It creates the "MedCortico Bot" system user (form leads, WhatsApp replies and opt-outs are credited to it), the `intake_settings` row and, after migration 10, the first-message automation: leads go to the first admin, with a first call due the next day. It is safe to re-run.
-2. Adjust the assignee, follow-up delay and WhatsApp template in the app, under **Settings → Website form & WhatsApp**. Leave the template name empty until Meta approves it; until then, nothing is sent.
+2. Set up the WhatsApp messages in the app:
+   1. In **Settings → WhatsApp templates**, press **Sync now** (the backend fetches the approved templates from Spring Edge).
+   2. Open the booking-confirmation templates and tick **Hide from LeadMate**.
+   3. Open the templates you'll use and set defaults for the typed variables (e.g. `price`). Variables ending in `_auto` are filled automatically.
+   4. In **Settings → Website form & WhatsApp**, pick the welcome template, fill its values and adjust the assignee and follow-up delay.
+
+   Only approved templates can be picked. Until a template is picked, nothing new is sent (a workspace set up before migration 10 keeps using its old welcome setting until then).
 3. Give the backend team:
-   - `docs/backend/opnforms-intake-service.md`;
+   - `docs/backend/opnforms-intake-service.md` and `medcortico_business/docs/leadmate-whatsapp.md`;
    - `<ORG>`;
-   - the project URL and its **service-role** key. Share the key privately, and only for the VPS.
+   - the project URL and its **service-role** key. Share the key privately, and only for the VPS;
+   - a reminder that the Spring Edge (PinBot) callback must also deliver inbound messages and template status and category updates, not only delivery statuses (backend doc §2).
 
 ## 4. Authentication
 
@@ -81,3 +88,7 @@ flutter build linux   --release --dart-define-from-file=env.json
 - [ ] An invited teammate can sign in and sees the same leads. A change on one device appears on the other within about a second (Realtime).
 - [ ] A test form submission creates a lead with a call due today and, once a template is set, a `scheduled` WhatsApp row in the next 6–8 PM IST window.
 - [ ] The existing WhatsApp sender claims rows (`scheduled → pending`) and skips `cancelled` ones (backend spec §7).
+- [ ] **Sync now** in Settings → WhatsApp templates fills the template list.
+- [ ] A WhatsApp reply from a test phone creates a "WhatsApp reply" task on Today for the lead's assignee.
+- [ ] Replying `STOP` marks the lead Do not call and cancels its scheduled messages.
+- [ ] A small campaign (People → Select → Send WhatsApp) sends, and its numbers update in Campaigns.

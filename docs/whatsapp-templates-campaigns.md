@@ -794,7 +794,6 @@ These are part of the same change as migration 10 and the app release, not follo
 | `SyncRequest` | `id`, `reason`, `requestedAt`, `startedAt?`, `completedAt?`, `result?`, `error?` |
 | `WaMessage` (existing) | add `templateId?`, `campaignId?`, `automationId?`, `variableValues?`, `rendered?`, `repliedAt?` |
 | `Interaction` (existing) | add `bool get isConversation => !const {'form_submission', 'whatsapp_reply', 'whatsapp_opt_out'}.contains(kind);` next to `isMessage` (D11). `isMessage` is unchanged: it counts messages the team sent, and replies are inbound. |
-| `Interaction` (existing) | add `bool get isConversation => !const {'form_submission', 'whatsapp_reply', 'whatsapp_opt_out'}.contains(kind);` next to `isMessage` (D11). `isMessage` is unchanged: it counts messages the team sent, and a reply is inbound. |
 | `IntakeSettings` (existing) | remove `initialTemplate*` and `initialMessageEnabled` **in the release that follows migration 11**. Until then, keep reading them but stop showing them. |
 
 ### 5.2 Repository (`lib/src/data/repository.dart` + `supabase_repository.dart` + `memory_repository.dart`)
@@ -951,7 +950,6 @@ With an older template such as `opd_offer_v1` (§2.1), both `teammate_name` and 
   - `whatsapp_reply` → "WhatsApp reply: `<summary>`"
   - `whatsapp_opt_out` → "Opted out (STOP)"
 - **Call flow** (`lib/src/ui/sheets/start.dart`, `_begin`): "already talked" becomes `ws.interactionsOf(leadId).any((i) => i.isConversation)` instead of `i.kind != 'form_submission'` (D11). Otherwise a reply would pre-select Follow-up Call on the lead's first real call.
-- **Call flow (D11):** `lib/src/ui/sheets/start.dart` (`_begin`) decides `talked` with `ws.interactionsOf(leadId).any((i) => i.isConversation)` instead of `i.kind != 'form_submission'`. Any later check of "have we talked to this lead" must use `isConversation` too.
 
 ### 5.9 Today: task type `whatsapp_reply`
 
@@ -959,6 +957,27 @@ With an older template such as `opd_offer_v1` (§2.1), both `teammate_name` and 
 - **Task sheet:**
   - title, the note (the reply text, possibly several lines);
   - buttons: **Open WhatsApp** (existing `wa.me` link), **Log conversation** (existing conversation flow), **Mark done**.
+
+### 5.11 As built (app, 2026-12-21)
+
+Where the app differs from §5.1–5.9, or decides something they leave open:
+
+- **Files.** Models in `lib/src/models.dart`; the Advanced editor's parsing and the value checks in `lib/src/domain/wa_values.dart` (unit-tested); shared widgets (status chip, values editor, preview) in `lib/src/ui/whatsapp/wa_widgets.dart`; the template sheet in `template_sheet.dart`; the wizard, campaigns list and detail in `campaigns.dart`.
+- **Realtime.** The four WhatsApp catalog tables are on a second channel, so the main channel keeps working on a database without migration 10. Template and sync changes reload the catalog; campaign and automation changes bump `Workspace.waVersion`, and open campaign screens reload.
+- **`saveAutomation`** updates by id or inserts. A PostgREST upsert isn't possible: the column grants don't allow updating `organization_id`/`trigger`.
+- **First message without a template.** The migration's automation row has no template, so a workspace set up before migration 10 keeps sending its old `intake_settings` welcome (§4.14). The card says so ("Still using the old setting: template …") until a template is picked. With no old setting it says nothing is sent.
+- **Pick date and time** sends the typed wall-clock time with the org's timezone name (`2026-12-22 18:00:00 Asia/Kolkata`); Postgres converts it. No timezone package was added. Review times are shown in the device's timezone (said on screen).
+- **"Next sending window"** shows the window hours and timezone. The exact first send time comes from the dry run on the Review step.
+- **Profile, campaign messages:** titled "WhatsApp campaign" with a **Campaign** button that opens the campaign, instead of the campaign's name (the profile doesn't load campaigns).
+- **History entries** for `whatsapp_reply` / `whatsapp_opt_out` show only the label and text, not the stored message data (it holds the sender's number and WhatsApp ids).
+- **`whatsapp_reply` tasks:**
+  - listed under Today's **Texts** tab;
+  - shown on Today even when the lead is closed (Not interested, Can't afford, Do not call): they wrote to us;
+  - closed automatically by a logged conversation (`replied`) or a call (`spoke`), like reply checks;
+  - the sheet also has **We spoke on a call** and **Open <lead>**.
+- **Select mode:** the disabled-row reason uses the teammate's first name ("Assigned to Asha"), like the rest of the app. **Select all** only adds selectable rows.
+- **Demo mode** (`MemoryRepository.demo`): templates `opd_offer`, `opd_offer_v1`, `welcome_doctor`, a positional template, a paused, an unsupported, an unknown-`_auto` and a hidden booking template; the first-message automation; a finished campaign; a reply from Rao Skin Clinic with its task. Previews are rendered locally with the same auto-field rules as `whatsapp_auto_value()`. **Sync now** completes after 2 seconds.
+- **Tests:** `test/engine_test.dart` group `whatsapp` (10 tests: D11, Advanced editor, value checks, status tones, reply tasks, select rules, demo campaign) and 4 widget tests in `test/ui_test.dart` (§6.2 items 2–3, reply task, People → campaign, Settings → template sheet). 40 app tests in total.
 
 ### 5.10 What is *not* changing
 

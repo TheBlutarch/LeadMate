@@ -39,7 +39,10 @@ The OpnForms webhook in the separate `medcortico_business` repo calls `ingest_fo
    - invite a second account and check that Realtime syncs both ways;
    - run `ingest_form_lead` through the backend service, or by hand with the service key.
 3. **Builds not yet verified on this machine:** Android (an SDK exists on the disk, but no build has been run), iOS and macOS (need a Mac), and Windows (needs Windows). The platform config is in place: Android intent filter and INTERNET permission, iOS URL scheme, macOS network entitlements.
-4. **WhatsApp templates, automations and campaigns** (Spring Edge / PinBot): build migration 10, the app screens and the backend work from `docs/whatsapp-templates-campaigns.md` (backend half: `medcortico_business/docs/leadmate-whatsapp.md`). Rollout order and pre-deploy checks are in its §7.
+4. **WhatsApp templates, automations and campaigns** (Spring Edge / PinBot, `docs/whatsapp-templates-campaigns.md`; backend half: `medcortico_business/docs/leadmate-whatsapp.md`). Built: migration 10 (tested, not yet run on production), the backend on `alpha` (template sync, rendered sends, inbound replies, template events), and the app screens (§5.11 "As built"). Left:
+   - run migration 10 on the LeadMate database, **before** deploying the backend to the test server: it calls the new database functions;
+   - end-to-end test on the test server (the plan's §6.3);
+   - promote the backend to `main` and deploy (the user does this); then migration 11 (§4.12) once every organization has picked a template.
 5. **Possible add-ons**, none of which were requested:
    - "on call" presence (Supabase Realtime Presence);
    - an offline write queue (writes currently need a connection and reload on failure);
@@ -57,7 +60,7 @@ The OpnForms webhook in the separate `medcortico_business` repo calls `ingest_fo
 - **Form leads:**
   - the lead name is the practice name (backend spec, open question Q3);
   - scripts and the WhatsApp `first_name` use the contact person;
-  - a form submission doesn't count as a conversation, so the first call starts with the call-type picker, Booked Call first.
+  - a form submission, a WhatsApp reply or a STOP doesn't count as a conversation (`Interaction.isConversation`), so the first call starts with the call-type picker, Booked Call first.
 - **Screenshots** are review-only. Demo data uses times relative to now, so normal test runs don't compare pixels.
 
 ## Environment (this machine)

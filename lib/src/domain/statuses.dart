@@ -40,5 +40,6 @@ String taskTypeLabel(String type, {bool reengage = false}) => switch (type) {
   'general' => 'To-do',
   'deliver_demo' => 'Demo',
   'ai_review' => 'AI prep',
+  'whatsapp_reply' => 'WhatsApp reply',
   _ => type,
 };

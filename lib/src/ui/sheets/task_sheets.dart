@@ -32,6 +32,7 @@ void openTask(Workspace ws, String taskId) {
   if (t.type == 'call' && l != null) return Sheets.show(ws, _CallTaskSheet(taskId));
   if (t.type == 'text' && l != null) return Sheets.show(ws, _TextTaskSheet(taskId));
   if (t.type == 'reply_check' && l != null) return Sheets.show(ws, _ReplyCheckSheet(taskId));
+  if (t.type == 'whatsapp_reply' && l != null) return Sheets.show(ws, _WhatsAppReplySheet(taskId));
   Sheets.show(ws, _GenericTaskSheet(taskId));
 }
 
@@ -238,6 +239,38 @@ class _ReplyCheckSheet extends StatelessWidget {
         ),
       ],
       after: _taskLinks(ws, t),
+    );
+  }
+}
+
+/// The lead answered a WhatsApp message (record_whatsapp_inbound). Several
+/// replies before it's handled are collected in the note.
+class _WhatsAppReplySheet extends StatelessWidget {
+  const _WhatsAppReplySheet(this.taskId);
+  final String taskId;
+  @override
+  Widget build(BuildContext context) {
+    final ws = WorkspaceScope.of(context);
+    final t = ws.db.tasks[taskId];
+    if (t == null) return const _Gone();
+    final l = ws.lead(t.leadId)!;
+    final p = ws.phoneDigitsOf(l);
+    return SheetPage(
+      title: t.title,
+      intro: '${ws.contactLine(l)} · ${ws.taskWhen(t)}',
+      children: [
+        Notice(title: 'They wrote', body: t.note ?? 'Open WhatsApp to read it.'),
+        const SizedBox(height: 6),
+        if (p.isNotEmpty) ...[LmButton('Open WhatsApp', onPressed: () => openExternal('https://wa.me/$p')), const SizedBox(height: 9)],
+        LmButton.secondary('Log conversation', onPressed: () => Sheets.show(ws, ConversationSheet(l.id))),
+        const SizedBox(height: 9),
+        LmButton.secondary('We spoke on a call', onPressed: () => startCall(ws, l.id)),
+      ],
+      after: [
+        LinkAction('Open ${l.name}', onTap: () => showProfile(ws, l.id)),
+        ..._taskLinks(ws, t),
+      ],
+      footer: [LmButton('Mark done', onPressed: () => act(ws, (e) => e.completeTask(t.id), toast: 'Done.'))],
     );
   }
 }

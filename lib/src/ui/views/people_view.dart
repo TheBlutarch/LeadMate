@@ -10,6 +10,7 @@ import '../home_shell.dart';
 import '../sheet.dart';
 import '../sheets/profile.dart';
 import '../sheets/start.dart';
+import '../whatsapp/campaigns.dart';
 
 class PeopleView extends StatelessWidget {
   const PeopleView({super.key});
@@ -20,12 +21,20 @@ class PeopleView extends StatelessWidget {
     final leads = ws.filteredLeads();
     final f = ws.peopleFilter;
     final multi = ws.people.length > 1;
-    return PageBody(
+    final selectable = ws.selecting ? ws.selectableInView : const <Lead>[];
+    final page = PageBody(
       children: [
         PageTitle(
           eyebrow: 'YOUR PIPELINE',
           title: 'People',
-          action: LmButton('+ Lead', small: true, onPressed: () => Sheets.show(ws, const NewContactSheet())),
+          action: Wrap(
+            spacing: 6,
+            children: [
+              LmButton.secondary('Campaigns', small: true, onPressed: () => Sheets.show(ws, const CampaignsSheet())),
+              LmButton.secondary(ws.selecting ? 'Done' : 'Select', small: true, onPressed: ws.selecting ? ws.stopSelecting : ws.startSelecting),
+              if (!ws.selecting) LmButton('+ Lead', small: true, onPressed: () => Sheets.show(ws, const NewContactSheet())),
+            ],
+          ),
         ),
         TextField(
           decoration: const InputDecoration(
@@ -50,13 +59,115 @@ class PeopleView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
+        if (ws.selecting && selectable.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: LinkAction('Select all (${selectable.length})', onTap: ws.selectAllInView),
+          ),
         if (leads.isEmpty) const EmptyBox('No leads match this view.'),
         for (final l in leads)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: LeadTile(lead: l, quickActions: f == 'active' || f == 'mine', showOwner: multi),
+            child: ws.selecting ? _SelectableRow(lead: l, showOwner: multi) : LeadTile(lead: l, quickActions: f == 'active' || f == 'mine', showOwner: multi),
           ),
       ],
+    );
+    if (!ws.selecting) return page;
+    return Column(
+      children: [
+        Expanded(child: page),
+        _SelectionBar(count: ws.selected.length),
+      ],
+    );
+  }
+}
+
+/// A lead with a checkbox (People → Select). Leads that can't be messaged
+/// show a disabled checkbox and the reason.
+class _SelectableRow extends StatelessWidget {
+  const _SelectableRow({required this.lead, required this.showOwner});
+  final Lead lead;
+  final bool showOwner;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = WorkspaceScope.of(context);
+    final why = ws.whyNotSelectable(lead);
+    final on = ws.selected.contains(lead.id);
+    return CardBox(
+      padding: const EdgeInsets.fromLTRB(4, 8, 10, 8),
+      onTap: why == null ? () => ws.toggleSelected(lead.id) : null,
+      child: Row(
+        children: [
+          Checkbox(value: on && why == null, onChanged: why == null ? (_) => ws.toggleSelected(lead.id) : null),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  lead.name,
+                  style: TextStyle(fontWeight: FontWeight.w700, color: why == null ? LmColors.ink : LmColors.muted),
+                ),
+                Text(
+                  why ?? '${ws.contactLine(lead)}${showOwner ? ' · ${lead.assignedTo == ws.me.id ? 'Yours' : ws.nameOf(lead.assignedTo)}' : ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, color: LmColors.muted),
+                ),
+              ],
+            ),
+          ),
+          StatusBadge(lead.status),
+        ],
+      ),
+    );
+  }
+}
+
+class _SelectionBar extends StatelessWidget {
+  const _SelectionBar({required this.count});
+  final int count;
+  @override
+  Widget build(BuildContext context) {
+    final ws = WorkspaceScope.of(context);
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: LmColors.line)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('$count selected', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                  if (count > 0) LinkAction('Clear', onTap: () => ws.setView(ws.selected.clear)),
+                  const SizedBox(width: 12),
+                  LmButton(
+                    'Send WhatsApp',
+                    small: true,
+                    onPressed: count == 0
+                        ? null
+                        : () => Sheets.show(
+                            ws,
+                            CampaignWizard(
+                              ws.selected.toList(),
+                              filters: {'filter': ws.peopleFilter, if (ws.peopleQuery.trim().isNotEmpty) 'search': ws.peopleQuery.trim()},
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

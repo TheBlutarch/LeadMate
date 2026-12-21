@@ -31,8 +31,8 @@ Future<void> startCall(Workspace ws, String leadId) async {
 /// Always ask how you connected. Leads you've already talked to get
 /// "Follow-up Call" (pre-selected) in addition to booked/cold calls and messages.
 void _begin(Workspace ws, String leadId) {
-  // A website-form submission is not a conversation: the first real call is still a first call.
-  final talked = ws.interactionsOf(leadId).any((i) => i.kind != 'form_submission');
+  // A form submission or a WhatsApp reply is not a conversation: the first real call is still a first call (D11).
+  final talked = ws.interactionsOf(leadId).any((i) => i.isConversation);
   final l = ws.lead(leadId);
   Sheets.show(ws, ChooseTypeSheet(leadId, fresh: ws.drafts.containsKey(leadId) || (l?.fromWebsiteForm ?? false), talked: talked));
 }

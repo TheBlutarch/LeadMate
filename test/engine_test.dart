@@ -4,6 +4,7 @@ import 'package:leadmate/src/domain/ai_brief.dart';
 import 'package:leadmate/src/domain/db.dart';
 import 'package:leadmate/src/domain/engine.dart';
 import 'package:leadmate/src/domain/tx.dart';
+import 'package:leadmate/src/domain/wa_values.dart';
 import 'package:leadmate/src/models.dart';
 import 'package:leadmate/src/state/workspace.dart';
 import 'package:leadmate/src/util/contact.dart';
@@ -250,6 +251,138 @@ void main() {
       expect(rejected, isNull);
       expect(messages.last, 'Note what was said.');
       ws.dispose();
+    });
+  });
+
+  group('whatsapp', () {
+    Interaction ix(String kind) => Interaction(id: kind, leadId: 'L1', userId: 'me', organizationId: 'org', kind: kind, summary: '', interactionDate: today);
+
+    test('replies, opt-outs and form submissions are not conversations (D11)', () {
+      for (final k in ['form_submission', 'whatsapp_reply', 'whatsapp_opt_out']) {
+        expect(ix(k).isConversation, isFalse, reason: k);
+      }
+      for (final k in ['cold_call', 'booked_call', 'follow_up_call', 'message', 'text_sent']) {
+        expect(ix(k).isConversation, isTrue, reason: k);
+      }
+      expect(ix('whatsapp_reply').isMessage, isFalse, reason: 'a reply is inbound');
+    });
+
+    final opd = WaTemplate(
+      id: 't',
+      name: 'opd_offer',
+      language: 'en',
+      status: 'APPROVED',
+      slots: [
+        WaSlot(key: 'teammate_name_auto', component: 'body', kind: 'text', fill: 'auto', autoField: 'teammate_name_auto', param: 'teammate_name_auto'),
+        WaSlot(key: 'price', component: 'body', kind: 'text', fill: 'manual', param: 'price'),
+        WaSlot(key: 'header.media', component: 'header', kind: 'image', fill: 'manual'),
+      ],
+      defaults: {'price': '4,999', 'header.media': null},
+    );
+
+    test('Advanced editor round-trips manual slots only', () {
+      final text = advancedText(opd, {'price': '4,999'});
+      expect(text, 'price=4,999\nheader.media=');
+      final r = parseAdvanced(opd, 'price = 5,499\nheader.media=https://x.test/a.png');
+      expect(r.errors, isEmpty);
+      expect(r.values, {'price': '5,499', 'header.media': 'https://x.test/a.png'});
+      expect(parseAdvanced(opd, text).values, {'price': '4,999', 'header.media': null}, reason: 'empty = no default');
+    });
+
+    test('Advanced editor errors', () {
+      expect(parseAdvanced(opd, 'pricee=1\nheader.media=').errors, ['opd_offer has no variable pricee', 'Missing price']);
+      expect(parseAdvanced(opd, 'teammate_name_auto=Rahul\nprice=1\nheader.media=').errors, ['teammate_name_auto is filled automatically and has no default']);
+      expect(parseAdvanced(opd, 'price=teammate_name_auto\nheader.media=').errors, [autoSuffixError]);
+      expect(parseAdvanced(opd, 'price=1\nprice=2\nheader.media=').errors, ['price is listed twice']);
+      expect(parseAdvanced(opd, 'just text').errors.first, 'Line 1: write it as name=value');
+    });
+
+    test('values for a send: all required, no _auto, media is an https link', () {
+      expect(checkValues(opd, {'price': '4,999', 'header.media': 'https://x.test/a.png'}), isEmpty);
+      expect(checkValues(opd, {'price': ' ', 'header.media': 'http://x.test/a.png'}), [
+        'Enter a value for {{price}}',
+        'Header image must be a link starting with https://',
+      ]);
+      expect(checkValues(opd, {'price': 'x_auto', 'header.media': 'https://x'}), [autoSuffixError]);
+      expect(startingValues(opd), {'price': '4,999', 'header.media': ''});
+      expect(startingValues(opd, {'price': '3,999', 'gone': 'x'}), {'price': '3,999', 'header.media': ''}, reason: 'typed values win; removed slots dropped');
+    });
+
+    test('template status tones', () {
+      expect(templateStatus(opd).tone, 'green');
+      expect(templateStatus(opd.copyWith(status: 'PAUSED')).tone, 'amber');
+      expect(templateStatus(opd.copyWith(status: 'REJECTED')).tone, 'red');
+      expect(opd.copyWith(hidden: true).isSendable, isFalse);
+    });
+
+    Task reply(String lead) => Task(
+      id: 'R1',
+      organizationId: 'org',
+      userId: 'me',
+      leadId: lead,
+      type: 'whatsapp_reply',
+      title: 'WhatsApp reply from Dr. Test',
+      note: 'Yes',
+      dueDate: today,
+    );
+
+    test('logging the conversation closes the WhatsApp reply task', () {
+      final db = freshDb()..putTask(reply('L1'));
+      final (_, ops) = act(db, (e) => e.saveConversation('L1', {'summary': 'Answered on WhatsApp', 'outcome': 'Will let me know', 'channel': 'WhatsApp'}));
+      expect(open(db).map((t) => t.id), isNot(contains('R1')));
+      expect(ops.any((o) => o.table == 'tasks' && o.id == 'R1' && o.row?['closed_reason'] == 'replied'), isTrue);
+    });
+
+    test('a call closes the WhatsApp reply task', () {
+      final db = freshDb()..putTask(reply('L1'));
+      final (_, ops) = act(db, (e) => e.saveColdCall('L1', {'good': 'Yes', 'interested': 'Yes', 'outcome': 'Will let me know.'}));
+      expect(open(db).map((t) => t.id), isNot(contains('R1')));
+      expect(ops.any((o) => o.table == 'tasks' && o.id == 'R1' && o.row?['closed_reason'] == 'spoke'), isTrue);
+    });
+
+    test('a reply from a closed lead still shows on Today', () async {
+      final repo = MemoryRepository.demo(today: today);
+      final ws = Workspace(repo: repo, me: repo.me)..devDate = today;
+      await ws.load();
+      final maya = ws.db.leads.values.firstWhere((l) => l.name == 'Maya Wellness');
+      expect(maya.status, 'not-interested');
+      ws.db.putTask(reply(maya.id)..id = 'R-maya');
+      ws.db.putTask(Task(id: 'C-maya', organizationId: 'org', userId: 'u-me', leadId: maya.id, type: 'call', title: 'Call', dueDate: today));
+      final due = ws.dueTasks(scope: 'team').map((t) => t.id);
+      expect(due, contains('R-maya'));
+      expect(due, isNot(contains('C-maya')), reason: 'other tasks of closed leads stay hidden');
+      ws.dispose();
+    });
+
+    test('members can only select their own leads with a phone', () async {
+      final repo = MemoryRepository.demo(today: today);
+      final member = repo.members.firstWhere((m) => m.id == 'u-mate');
+      final ws = Workspace(repo: repo, me: member)..devDate = today;
+      await ws.load();
+      String? why(String name) => ws.whyNotSelectable(ws.db.leads.values.firstWhere((l) => l.name == name));
+      expect(why('Dr. Kavya Rao'), isNull);
+      expect(why('Dr. Aisha Mehta'), 'Assigned to Asha');
+      expect(why('Maya Wellness'), 'No phone number');
+      ws.startSelecting();
+      expect(ws.peopleFilter, 'mine');
+      ws.selectAllInView();
+      expect(ws.selected.map((id) => ws.lead(id)!.name), ['Dr. Kavya Rao']);
+      ws.dispose();
+    });
+
+    test('demo campaign: dry run counts, then schedules one message per lead', () async {
+      final repo = MemoryRepository.demo(today: today);
+      final ids = repo.db.leads.values.where((l) => const ['Dr. Aisha Mehta', 'Dr. Isha Gupta', 'Maya Wellness'].contains(l.name)).map((l) => l.id).toList();
+      final draft = CampaignDraft(templateId: 'tpl-opd', values: {'price': '4,999'}, leadIds: ids, name: 'Test');
+      final dry = await repo.queueCampaign(draft, dryRun: true);
+      expect(dry.willSend, 1);
+      expect(dry.skipped, {'no_phone': 1, 'do_not_call': 1, 'missing_value': 0});
+      expect(dry.previews.single.text, contains('Asha Verma'));
+      final before = repo.waMessages.length;
+      final r = await repo.queueCampaign(draft, dryRun: false);
+      expect(repo.waMessages.length, before + 1);
+      expect(await repo.cancelCampaign(r.campaignId!), 1);
+      expect((await repo.campaignStats())[r.campaignId]!.status, 'cancelled');
     });
   });
 }

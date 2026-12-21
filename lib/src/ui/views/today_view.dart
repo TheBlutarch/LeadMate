@@ -18,13 +18,13 @@ class TodayView extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = WorkspaceScope.of(context);
     final all = ws.dueTasks();
-    bool isText(Task t) => t.type == 'text' || t.type == 'reply_check';
+    bool isText(Task t) => t.type == 'text' || t.type == 'reply_check' || t.type == 'whatsapp_reply';
     final tab = ws.todayTab;
     final shown = all.where(
       (t) => switch (tab) {
         'all' => true,
         'text' => isText(t),
-        'general' => !const ['call', 'text', 'reply_check'].contains(t.type),
+        'general' => !const ['call', 'text', 'reply_check', 'whatsapp_reply'].contains(t.type),
         _ => t.type == tab,
       },
     );
@@ -213,7 +213,7 @@ class TaskTile extends StatelessWidget {
     final t = task;
     final l = ws.lead(t.leadId);
     final overdue = t.dueDate.compareTo(ws.today) < 0;
-    final interactive = (t.type == 'call' || t.type == 'reply_check') && l != null;
+    final interactive = (t.type == 'call' || t.type == 'reply_check' || t.type == 'whatsapp_reply') && l != null;
     final aiMsg = (t.ai?['exact_message'] ?? '').toString();
     final aiGoal = (t.ai?['call_goal'] ?? '').toString();
     final (bool aiTag, String detail) = switch (t.type) {

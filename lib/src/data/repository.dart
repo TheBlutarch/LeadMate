@@ -13,7 +13,8 @@ class WorkspaceSnapshot {
 /// A row change pushed by the server (Supabase Realtime).
 class RowChange {
   RowChange(this.table, this.type, this.record, {this.oldId});
-  final String table; // leads | tasks | interactions | whatsapp_messages | users | organizations
+  final String
+  table; // leads | tasks | interactions | whatsapp_messages | whatsapp_templates | whatsapp_sync_requests | whatsapp_campaigns | whatsapp_automations
   final String type; // insert | update | delete
   final Map<String, dynamic> record;
   final String? oldId;
@@ -48,6 +49,25 @@ abstract class Repository {
   Future<void> saveSendPrefs(String organizationId, SendPrefs p);
 
   Future<List<ActivityEntry>> activity({int limit = 40});
+
+  // WhatsApp templates, first message and campaigns (docs/whatsapp-templates-campaigns.md §5.2).
+  Future<List<AutoField>> autoFields();
+  Future<List<WaTemplate>> templates({bool includeRemoved = false});
+  Future<void> saveTemplateSettings(String templateId, Map<String, String?> defaults, {required bool hidden});
+
+  /// "Sync now" (admins). Returns the pending request's id.
+  Future<String> requestTemplateSync();
+  Future<SyncRequest?> latestSync();
+  Future<WaAutomation?> automation(String trigger);
+  Future<void> saveAutomation(String organizationId, WaAutomation a);
+  Future<WaPreview> preview(String templateId, Map<String, String?> values, String leadId);
+  Future<CampaignQueueResult> queueCampaign(CampaignDraft d, {required bool dryRun});
+  Future<List<WaCampaign>> campaigns();
+  Future<Map<String, WaCampaignStats>> campaignStats();
+  Future<List<WaMessage>> campaignMessages(String campaignId);
+
+  /// Cancels the campaign's scheduled messages. Returns how many.
+  Future<int> cancelCampaign(String campaignId);
 
   Future<void> signOut();
   void dispose();

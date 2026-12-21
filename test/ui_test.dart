@@ -7,12 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:leadmate/src/data/memory_repository.dart';
+import 'package:leadmate/src/models.dart';
 import 'package:leadmate/src/state/workspace.dart';
 import 'package:leadmate/src/theme.dart';
 import 'package:leadmate/src/ui/home_shell.dart';
 import 'package:leadmate/src/ui/sheet.dart';
 import 'package:leadmate/src/ui/sheets/profile.dart';
+import 'package:leadmate/src/ui/sheets/start.dart';
 import 'package:leadmate/src/ui/sheets/task_sheets.dart';
+import 'package:leadmate/src/ui/whatsapp/template_sheet.dart';
 
 const today = '2026-12-15';
 
@@ -206,6 +209,125 @@ void main() {
     final lead = ws.db.leads.values.firstWhere((l) => l.name == 'Rao Skin Clinic');
     expect(ws.interactionsOf(lead.id).last.kind, 'booked_call');
     expect(ws.openTasksFor(lead.id).single.dueDate, '2026-12-17', reason: 'no date given → call again in 2 days');
+    await _done(tester, ws);
+  });
+
+  testWidgets('A WhatsApp reply is not a conversation: the first call is still a first call (D11)', (tester) async {
+    final (ws, _) = await _pump(tester);
+    final rao = ws.db.leads.values.firstWhere((l) => l.name == 'Rao Skin Clinic');
+    expect(ws.interactionsOf(rao.id).map((i) => i.kind), containsAll(['form_submission', 'whatsapp_reply']));
+    await startCall(ws, rao.id);
+    await tester.pumpAndSettle();
+    expect(find.text('How did you connect?'), findsOneWidget);
+    expect(find.text('Booked Call'), findsOneWidget);
+    expect(find.text('Follow-up Call'), findsNothing);
+    Sheets.close();
+    await tester.pumpAndSettle();
+    ws.db.putInteraction(
+      Interaction(id: 'booked', leadId: rao.id, userId: ws.me.id, organizationId: 'org', kind: 'booked_call', summary: 'Talked', interactionDate: today),
+    );
+    await startCall(ws, rao.id);
+    await tester.pumpAndSettle();
+    expect(find.text('Follow-up Call'), findsOneWidget, reason: 'after a real call, Follow-up Call is offered');
+    await _done(tester, ws);
+  });
+
+  testWidgets('WhatsApp reply task: shown on Today, profile shows the reply, Mark done', (tester) async {
+    final (ws, _) = await _pump(tester);
+    await tester.ensureVisible(find.text('WhatsApp reply from Rao Skin Clinic'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('WhatsApp reply from Rao Skin Clinic'));
+    await tester.pumpAndSettle();
+    expect(find.text('They wrote'), findsOneWidget);
+    expect(find.text('Open WhatsApp'), findsOneWidget);
+    await _shot('whatsapp_reply_task');
+    await tester.tap(find.text('Open Rao Skin Clinic'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('WhatsApp reply: Yes please'), findsOneWidget);
+    expect(find.textContaining('Replied'), findsOneWidget, reason: 'the welcome shows it was answered');
+    expect(find.textContaining('price: 4,999'), findsOneWidget, reason: 'values sent');
+    Sheets.close();
+    await tester.pumpAndSettle();
+    final task = ws.db.tasks.values.firstWhere((t) => t.type == 'whatsapp_reply');
+    openTask(ws, task.id);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mark done'));
+    await tester.pumpAndSettle();
+    expect(ws.db.tasks.containsKey(task.id), isFalse);
+    await _done(tester, ws);
+  });
+
+  testWidgets('People → Select → Send WhatsApp → campaign scheduled', (tester) async {
+    final (ws, repo) = await _pump(tester);
+    await _tab(tester, 'People');
+    await tester.tap(find.text('Select'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Select all'), findsOneWidget);
+    await tester.tap(find.text('Dr. Aisha Mehta'));
+    await tester.tap(find.text('Rao Skin Clinic'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 selected'), findsOneWidget);
+    await _shot('people_select');
+    await tester.tap(find.text('Send WhatsApp'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a template'), findsOneWidget);
+    expect(find.text('diwali_offer · en'), findsNothing, reason: 'paused templates can’t be picked');
+    await tester.tap(find.text('opd_offer · en'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('4,999'), findsOneWidget, reason: 'value starts from the admin default');
+    expect(find.textContaining('Filled automatically'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await _shot('campaign_values');
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Next sending window'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2 messages will be sent'), findsOneWidget);
+    await _shot('campaign_review');
+    await tester.tap(find.text('Schedule 2 messages'));
+    await tester.pumpAndSettle();
+    expect(repo.waCampaigns.length, 2);
+    expect(ws.selecting, isFalse);
+    expect(find.text('Cancel remaining'), findsOneWidget);
+    await tester.tap(find.text('Cancel remaining'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel messages'));
+    await tester.pumpAndSettle();
+    expect(repo.waMessages.where((m) => m.campaignId == repo.waCampaigns.first.id && m.status == 'cancelled').length, 2);
+    await _done(tester, ws);
+  });
+
+  testWidgets('Settings: templates, auto variables and the Advanced editor', (tester) async {
+    final (ws, _) = await _pump(tester);
+    await _tab(tester, 'Settings');
+    await tester.pumpAndSettle();
+    expect(find.text('WhatsApp templates'), findsOneWidget);
+    expect(find.textContaining('Paused'), findsOneWidget);
+    expect(find.text('appointment_confirmation_patient · en'), findsNothing, reason: 'hidden until "Show hidden"');
+    final row = find.text('opd_offer · en').first;
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    Finder inSheet(Finder f) => find.descendant(of: find.byType(TemplateSheet), matching: f);
+    expect(inSheet(find.textContaining('⚡ Automatically: Teammate’s name')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await _shot('template_sheet');
+    await tester.tap(inSheet(find.text('Advanced')));
+    await tester.pumpAndSettle();
+    await tester.enterText(inSheet(find.widgetWithText(TextField, 'price=4,999')), 'pricee=1');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('opd_offer has no variable pricee'), findsOneWidget);
+    expect(find.text('Missing price'), findsOneWidget);
+    await tester.enterText(inSheet(find.widgetWithText(TextField, 'pricee=1')), 'price=5,499');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(ws.template('tpl-opd')!.defaults['price'], '5,499');
+    await tester.pump(const Duration(seconds: 1));
     await _done(tester, ws);
   });
 }
