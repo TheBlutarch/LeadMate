@@ -755,7 +755,7 @@ class _IntakeCardState extends State<_IntakeCard> {
       title: 'Website form & WhatsApp',
       text:
           'New enquiries from the website form become leads automatically, get a first call task and — if a template is chosen — '
-          'an automatic WhatsApp message in the next sending window. Campaigns use the same sending window.',
+          'an automatic WhatsApp message straight away. Campaigns go out in the sending window below.',
       children: [
         if (!loaded) const Muted('Loading…', size: 13),
         if (loaded && s == null)
@@ -789,6 +789,8 @@ class _IntakeCardState extends State<_IntakeCard> {
           ),
           _firstMessage(ws),
           const Text('Sending window', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          const Muted('For campaigns. The first message to a new enquiry is not held for it.', size: 13),
           const SizedBox(height: 10),
           Row(
             children: [

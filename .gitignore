@@ -46,6 +46,7 @@ app.*.map.json
 
 # Local build configuration (Supabase URL/key) — never commit
 env.json
+env.test.json
 
 # Local tooling / private planning notes — not part of the app
 .claude/settings.local.json

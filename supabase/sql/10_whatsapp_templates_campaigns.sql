@@ -1241,8 +1241,8 @@ end
 $$;
 
 -- Website-form intake (backend, service_role). Same as 09 except the first
--- WhatsApp message (automation first, legacy fallback), the activity actor and
--- `message_skipped` in the result.
+-- WhatsApp message (automation first, legacy fallback; sent straight away, not
+-- in the sending window), the activity actor and `message_skipped` in the result.
 -- Contract: docs/backend/opnforms-intake-service.md
 create or replace function public.ingest_form_lead(p_payload jsonb)
 returns jsonb
@@ -1383,7 +1383,9 @@ begin
     returning id into v_task_id;
   end if;
 
-  -- First WhatsApp message, in the next sending window, once per lead.
+  -- First WhatsApp message, once per lead. Sent as soon as possible (after the
+  -- automation's delay, if any), not held for the sending window: an answer
+  -- while the enquiry is fresh matters more. Campaigns keep the window.
   -- New path: the form_lead_created automation with a synced template.
   -- Legacy path (until migration 11): intake_settings.initial_* when the
   -- automation has no template yet (or doesn't exist) and isn't switched off.
@@ -1401,7 +1403,7 @@ begin
     elsif v_lead_row.status = 'do-not-call' then
       v_msg_skip := 'do_not_call';
     else
-      v_send_at := public.get_next_optimal_send_time(v_org, now() + make_interval(mins => v_auto.delay_minutes));
+      v_send_at := now() + make_interval(mins => v_auto.delay_minutes);
       insert into public.whatsapp_messages (organization_id, lead_id, user_id, recipient_phone, message_type,
                                             template_name, template_id, automation_id, variable_values, content,
                                             status, scheduled_at, purpose)
@@ -1435,7 +1437,7 @@ begin
         end;
         v_params := v_params || jsonb_build_array(jsonb_build_object('type', 'text', 'text', coalesce(nullif(v_val, ''), 'Doctor')));
       end loop;
-      v_send_at := public.get_next_optimal_send_time(v_org, now());
+      v_send_at := now();
       insert into public.whatsapp_messages (organization_id, lead_id, user_id, recipient_phone, message_type,
                                             template_name, content, status, scheduled_at, purpose)
       values (v_org, v_lead_id, v_cfg.system_user_id, v_phone, 'template', v_cfg.initial_template_name,

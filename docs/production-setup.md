@@ -6,7 +6,7 @@ These steps take an empty Supabase project, with the baseline schema already in 
 
 1. **Baseline.** Run the baseline scripts in `supabase/sql/baseline/` (01, 02, 03, 04, 06, 07, 08) if the project doesn't have them yet. Skip `05-seed-data.sql`.
 2. **Migrations.** Run `supabase/sql/09_production_rewrite.sql`, then `supabase/sql/10_whatsapp_templates_campaigns.sql`, in the SQL editor. Each runs as a single transaction and is safe to re-run. If 09 is ever re-run, re-run 10 after it (10 replaces two of 09's functions).
-3. **Optional local check.** `supabase/tests/run.sh` applies the same SQL to a throwaway Postgres in Docker and runs 147 security, intake and WhatsApp checks.
+3. **Optional local check.** `supabase/tests/run.sh` applies the same SQL to a throwaway Postgres in Docker and runs 148 security, intake and WhatsApp checks.
 
 ## 2. Organization and first admin
 
@@ -86,7 +86,7 @@ flutter build linux   --release --dart-define-from-file=env.json
 
 - [ ] An admin can sign in and sees the empty workspace.
 - [ ] An invited teammate can sign in and sees the same leads. A change on one device appears on the other within about a second (Realtime).
-- [ ] A test form submission creates a lead with a call due today and, once a template is set, a `scheduled` WhatsApp row in the next 6–8 PM IST window.
+- [ ] A test form submission creates a lead with a call due today and, once a template is set, a WhatsApp row due straight away, sent within a minute.
 - [ ] The existing WhatsApp sender claims rows (`scheduled → pending`) and skips `cancelled` ones (backend spec §7).
 - [ ] **Sync now** in Settings → WhatsApp templates fills the template list.
 - [ ] A WhatsApp reply from a test phone creates a "WhatsApp reply" task on Today for the lead's assignee.

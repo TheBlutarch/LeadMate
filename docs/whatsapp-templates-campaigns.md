@@ -116,7 +116,7 @@ Backend (every 6 h, on "Sync now", after a template event)
 ┌───────────── First message (automation) ─────────────┐
 Website form → backend → ingest_form_lead()           [LeadMate DB]
   → reads whatsapp_automations (trigger form_lead_created)
-  → inserts whatsapp_messages row: template_id, automation_id, variable_values, scheduled_at = next sending window
+  → inserts whatsapp_messages row: template_id, automation_id, variable_values, scheduled_at = now() (+ delay; not held for the sending window)
 
 ┌───────────── Campaign ─────────────┐
 App wizard → queue_whatsapp_campaign(...)              [LeadMate DB]
@@ -678,7 +678,7 @@ if v_auto.enabled and v_auto.template_id is not null then
              recipient_phone = v_phone, message_type 'template', template_name = template.name,
              template_id, automation_id = v_auto.id, variable_values = v_auto.variable_values,
              content = null, status 'scheduled',
-             scheduled_at = get_next_optimal_send_time(v_org, now() + make_interval(mins => v_auto.delay_minutes)),
+             scheduled_at = now() + make_interval(mins => v_auto.delay_minutes),   -- as built: no sending window for the first message
              purpose 'initial_outreach')
       on conflict do nothing returning id into v_msg_id;
    else
@@ -765,9 +765,10 @@ These are part of the same change as migration 10 and the app release, not follo
 
 ### 4.14 As built (migration 10, 2026-12-21)
 
-`supabase/sql/10_whatsapp_templates_campaigns.sql`, tested by `supabase/tests/11_whatsapp_tests.sql` (93 checks) and `12_setup_checks.sql` (3). Where the code settles something this document left open:
+`supabase/sql/10_whatsapp_templates_campaigns.sql`, tested by `supabase/tests/11_whatsapp_tests.sql` (94 checks) and `12_setup_checks.sql` (3). Where the code settles something this document left open:
 
 - **`ingest_form_lead` result:** `message_skipped` is one of `automation_off`, `template_not_sendable`, `no_phone`, `do_not_call`, `already_queued`, or null.
+- **First message timing:** `scheduled_at = now() + delay_minutes` on both the automation and the legacy path. It is not held for the sending window (changed 2026-12-21, so a new enquiry hears back at once). Campaigns (`next_window`) and the third and later retries still use the window.
 - **Legacy path** runs only when there is no automation row, or the row has no template **and is switched on**. Switching the first message off in the app also stops the legacy welcome.
 - **`variable_settings`:** missing manual keys are filled with `{"default": null}` instead of being rejected, so the app may send only the keys it shows. Unknown keys, auto keys, `_auto` values and non-https media defaults are still rejected. Defaults are trimmed and an empty default is stored as null.
 - **Automations** are re-validated only when `template_id` or `variable_values` change, so switching a rule on or off never fails because its template was paused meanwhile. Stored `variable_values` are the complete values (defaults filled in).

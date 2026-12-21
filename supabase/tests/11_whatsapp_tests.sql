@@ -370,6 +370,7 @@ do $$ declare r jsonb; m whatsapp_messages; begin
                    and m.automation_id is not null and m.purpose = 'initial_outreach' and m.status = 'scheduled'
                    and m.user_id = '10000000-0000-0000-0000-00000000000c',
                    '16. new path: template_id + values, no content');
+  perform tests.ok(m.scheduled_at <= now(), '16. first message due now, not in the sending window');
   r := tests.ingest('w-5', '+91 98111-00013');
   perform tests.ok(r->>'status' = 'duplicate' and r->>'message_id' is null and r->>'message_skipped' = 'already_queued',
                    '16. resubmission → no second message');

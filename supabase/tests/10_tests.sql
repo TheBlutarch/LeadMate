@@ -207,7 +207,7 @@ begin
                    and m.content #>> '{template,components,0,parameters,0,text}' = 'Priya'
                    and m.content #>> '{template,components,0,parameters,1,text}' = 'Rao Skin Clinic'
                    and m.content #>> '{template,language,code}' = 'en', 'welcome template queued');
-  perform tests.ok(m.scheduled_at = get_next_optimal_send_time(o, m.created_at), 'queued for the sending window');
+  perform tests.ok(m.scheduled_at <= now(), 'welcome queued to send now, not held for the sending window');
 
   r2 := ingest_form_lead(jsonb_build_object('organization_id', o, 'submission_id', 'sub-1',
                                             'lead', jsonb_build_object('name', 'X', 'phone', '1')));

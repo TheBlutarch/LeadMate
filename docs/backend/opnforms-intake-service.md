@@ -206,7 +206,7 @@ What the function does, all in one transaction:
 |---|---|
 | **New person** | Lead with `status='new'` and `source='opnforms'`, assigned to `intake_settings.default_assignee_id`. A `form_submission` interaction. A call task due today + `follow_up_days`, in the org's timezone. |
 | **Known person**: same phone (matched on digits, or the last 10 digits) or same email | No new lead. Updates `form_data`. Fills only the lead's **blank** fields. A lead that was `not-interested`, `cant-afford` or `no-response` goes back to `follow-up`. Logs the interaction. Adds a call task only if none is open. |
-| **WhatsApp** | Queues `intake_settings.initial_template_name` **once per lead, ever**, enforced by a unique index. Only when the lead has a phone and is not `do-not-call`. `scheduled_at` is the next moment inside the org's sending window (`get_next_optimal_send_time`). |
+| **WhatsApp** | Queues `intake_settings.initial_template_name` **once per lead, ever**, enforced by a unique index. Only when the lead has a phone and is not `do-not-call`. `scheduled_at` is now: the first message goes out on the sender's next run (within a minute), at any hour. It is not held for the sending window. |
 
 ### 5.1 Errors and retries
 
@@ -248,7 +248,7 @@ Everything else lives in the database, and admins edit it in the app under Setti
 | `initial_template_language` | e.g. `en`, `en_US` (must match the approved template) |
 | `initial_template_params` | Body variables `{{1}}`, `{{2}}`… in order. Allowed values: `first_name`, `name`, `contact_name`, `practice_name`, `interest`, or any `lead` / `form_data` key. Default `["first_name"]`. A missing value is sent as "Doctor". |
 
-The sending window comes from `whatsapp_send_preferences`. The default is 18:00–20:00 `Asia/Kolkata`; `allowed_days` is optional, with 0 = Sunday.
+The sending window (used by campaigns and late retries, not the first message) comes from `whatsapp_send_preferences`. The default is 18:00–20:00 `Asia/Kolkata`; `allowed_days` is optional, with 0 = Sunday.
 
 ## 7. Contract with the existing WhatsApp sender
 
@@ -275,7 +275,7 @@ The intake service never talks to the BSP. It only inserts rows that the existin
    - On success: `status='sent', whatsapp_message_id=<wamid>, sent_at=now()`.
    - On failure: `status='failed', error_code, error_message, failed_at=now()`. The existing trigger sets `next_retry_at`.
    - The app shows these statuses on the lead's profile in real time. The existing BSP status webhook should keep setting `delivered`, `read` and `failed`.
-5. **Run while the window is open.** Messages are scheduled inside the org's window (default 6–8 PM IST). A once-a-day run must happen **inside** that window, e.g. 18:05 IST. Better: run every 10 minutes. A run outside the window sends whatever is due at that moment.
+5. **Run often.** First messages are due the moment the form arrives, and campaigns inside the org's window (default 6–8 PM IST). The sender runs every 60 s and sends whatever is due at that moment.
 
 Rows with `purpose = 'initial_outreach'` are the automatic first messages. The app treats all other rows the same way.
 
