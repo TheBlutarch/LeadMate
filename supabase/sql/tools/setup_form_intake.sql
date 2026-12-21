@@ -1,14 +1,16 @@
 -- =============================================================================
 -- LeadMate: turn on website-form intake (OpnForms → ingest_form_lead).
 --
--- Run once in the SQL editor, after 09_production_rewrite.sql and after the
+-- Run once in the SQL editor, after 09_production_rewrite.sql (and 10, if
+-- applied) and after the
 -- organization and its first admin exist. Deletes nothing; safe to re-run
 -- (it never overwrites settings already saved in the app).
 --
--- Creates the "Website form" system user that form leads are credited to, and
--- the intake settings. New leads go to the first admin, with a first call due
--- the next day. No WhatsApp message is sent until a template name is set in
--- the app: Settings → Website form & WhatsApp.
+-- Creates the "MedCortico Bot" system user that form leads, WhatsApp replies
+-- and opt-outs are credited to, the intake settings and (with migration 10)
+-- the first-message automation. New leads go to the first admin, with a first
+-- call due the next day. No WhatsApp message is sent until a template is
+-- picked in the app: Settings → Website form & WhatsApp.
 -- =============================================================================
 
 do $$
@@ -30,13 +32,20 @@ begin
   select id into v_system from public.users where organization_id = v_org and is_system limit 1;
   if v_system is null then
     insert into public.users (organization_id, email, full_name, role, is_system)
-    values (v_org, 'website-form@leadmate.invalid', 'Website form', 'member', true)
+    values (v_org, 'website-form@leadmate.invalid', 'MedCortico Bot', 'member', true)
     returning id into v_system;
   end if;
 
   insert into public.intake_settings (organization_id, default_assignee_id, system_user_id, follow_up_days)
   values (v_org, v_admin, v_system, 1)
   on conflict (organization_id) do nothing;
+
+  -- Migration 10: the (empty) first-message rule. Skipped on a database without 10.
+  if to_regclass('public.whatsapp_automations') is not null then
+    insert into public.whatsapp_automations (organization_id, trigger, template_id, enabled, created_by)
+    values (v_org, 'form_lead_created', null, true, v_admin)
+    on conflict (organization_id, trigger) do nothing;
+  end if;
 exception
   when no_data_found then raise exception 'No organization named %', org_name;
   when too_many_rows then raise exception 'More than one organization is named %', org_name;

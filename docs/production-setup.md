@@ -35,7 +35,7 @@ From then on, admins invite everyone else from **Settings → Team**. An invitee
 
 ## 3. Website form intake (OpnForms)
 
-1. Set the organization name at the top of `supabase/sql/tools/setup_form_intake.sql` and run it. It creates the "Website form" system user and the `intake_settings` row: leads go to the first admin, with a first call due the next day. It is safe to re-run.
+1. Set the organization name at the top of `supabase/sql/tools/setup_form_intake.sql` and run it. It creates the "MedCortico Bot" system user (form leads, WhatsApp replies and opt-outs are credited to it), the `intake_settings` row and, after migration 10, the first-message automation: leads go to the first admin, with a first call due the next day. It is safe to re-run.
 2. Adjust the assignee, follow-up delay and WhatsApp template in the app, under **Settings → Website form & WhatsApp**. Leave the template name empty until Meta approves it; until then, nothing is sent.
 3. Give the backend team:
    - `docs/backend/opnforms-intake-service.md`;

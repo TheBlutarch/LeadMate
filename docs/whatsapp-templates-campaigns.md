@@ -42,6 +42,7 @@ The people using LeadMate only ever provide **recipients** and **non-auto values
 | D9 | Named variables work through PinBot (tested by the product owner), even though PinBot's PDF only shows numbered ones. Both are supported. |
 | D10 | **Hard rule:** a variable is filled automatically **if and only if** its name in the approved template ends in `_auto`. No name-matching (`{{teammate_name}}` is **not** treated as `teammate_name_auto`), and no admin override in either direction. Older approved templates without `_auto` names are entirely typed in. |
 | D11 | WhatsApp replies and opt-outs are **not conversations**. A website-form lead who replies to the welcome before anyone has called still gets a first call that starts with the call-type picker (Booked Call first), the same as a form submission (§5.1, §5.8). |
+| D12 | The system user (`users.is_system`) is named **"MedCortico Bot"** (was "Website form"): it is credited with form leads, WhatsApp replies and opt-outs. Migration 10 renames it; `setup_form_intake.sql` and the demo data use the new name. |
 | D11 | A WhatsApp reply or opt-out is **not a conversation**, just like a website-form submission. A lead who replied to the welcome but was never called still gets a first call: the call-type picker opens with Booked Call first, not Follow-up Call (§5.8). |
 
 ### 0.2 Assumptions made in this document
@@ -730,7 +731,7 @@ Run it only when the automation has a template set and no legacy rows (`template
 
 These are part of the same change as migration 10 and the app release, not follow-ups.
 
-**`supabase/sql/tools/setup_form_intake.sql`**: the script that turns on website-form intake. It creates the "Website form" system user and the `intake_settings` row: new leads go to the first admin, with a first call due the next day.
+**`supabase/sql/tools/setup_form_intake.sql`**: the script that turns on website-form intake. It creates the "MedCortico Bot" system user and the `intake_settings` row: new leads go to the first admin, with a first call due the next day.
 - After the `intake_settings` insert, also insert the automation row, guarded so the script still runs on a database without migration 10:
   ```sql
   if to_regclass('public.whatsapp_automations') is not null then
@@ -760,6 +761,19 @@ These are part of the same change as migration 10 and the app release, not follo
 **`docs/backend/opnforms-intake-service.md`**: the status line at the top says the sender runs "every 5 min". The backend change makes it every 60 s (backend doc §4). Update that line when the backend change is deployed.
 
 **`docs/HANDOFF-production-rewrite.md`**: done on 2026-12-21 (backend commit status corrected; this document added to "Remaining work").
+
+
+### 4.14 As built (migration 10, 2026-12-21)
+
+`supabase/sql/10_whatsapp_templates_campaigns.sql`, tested by `supabase/tests/11_whatsapp_tests.sql` (93 checks) and `12_setup_checks.sql` (3). Where the code settles something this document left open:
+
+- **`ingest_form_lead` result:** `message_skipped` is one of `automation_off`, `template_not_sendable`, `no_phone`, `do_not_call`, `already_queued`, or null.
+- **Legacy path** runs only when there is no automation row, or the row has no template **and is switched on**. Switching the first message off in the app also stops the legacy welcome.
+- **`variable_settings`:** missing manual keys are filled with `{"default": null}` instead of being rejected, so the app may send only the keys it shows. Unknown keys, auto keys, `_auto` values and non-https media defaults are still rejected. Defaults are trimmed and an empty default is stored as null.
+- **Automations** are re-validated only when `template_id` or `variable_values` change, so switching a rule on or off never fails because its template was paused meanwhile. Stored `variable_values` are the complete values (defaults filled in).
+- **Actor:** `public.leadmate_actor()` reads `leadmate.actor` (a non-uuid value is ignored). It is set by C3, `ingest_form_lead` and `cancel_whatsapp_campaign`.
+- **Realtime** also includes `whatsapp_automations`.
+- **Re-running 09** reverts `ingest_form_lead`, `log_lead_activity` and `tasks_type_check`: re-run 10 right after it (noted in both headers).
 
 ---
 

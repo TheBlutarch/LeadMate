@@ -5,6 +5,8 @@
 -- (supabase/sql/baseline, without the optional 05 seed data). Written for an
 -- empty database: it does not convert existing lead rows. Safe to re-run.
 -- Runs in a single transaction: if anything fails, nothing is changed.
+-- If 10_whatsapp_templates_campaigns.sql has been applied, re-run it right
+-- after re-running this file (this file recreates functions 10 changes).
 --
 -- What it does
 --   1. Helpers: current_org_id(), is_org_admin(), normalize_phone().

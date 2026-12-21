@@ -27,7 +27,7 @@ class MemoryRepository implements Repository {
   factory MemoryRepository.demo({required String today}) {
     final me = Member(id: 'u-me', organizationId: 'org', email: 'you@example.com', fullName: 'Asha Verma', role: 'admin');
     final mate = Member(id: 'u-mate', organizationId: 'org', email: 'priya@example.com', fullName: 'Priya Sharma');
-    final forms = Member(id: 'u-forms', organizationId: 'org', email: 'forms@example.com', fullName: 'Website form', isSystem: true);
+    final forms = Member(id: 'u-forms', organizationId: 'org', email: 'forms@example.com', fullName: 'MedCortico Bot', isSystem: true);
     final org = Org(id: 'org', name: 'MedCortico', businessContext: 'We help clinics save time and grow. Be warm, concise, and helpful.');
     final repo = MemoryRepository(me: me, org: org, members: [me, mate, forms]);
     final d = repo.db;
