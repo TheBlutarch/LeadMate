@@ -1,7 +1,7 @@
 # LeadMate production rewrite: status and next steps
 
-**Last updated:** 2026-12-16 (Flutter app moved to the repo root; prototype files removed)
-**Branch:** `production-rewrite`, based on upstream/main `56a953e`. Nothing is committed yet: all new work is untracked files in the working tree.
+**Last updated:** 2026-12-21 (WhatsApp templates/campaigns plan reviewed; backend status corrected)
+**Branch:** `production-rewrite`, based on upstream/main `56a953e`. The Flutter app is committed (`a9cf07b`); the WhatsApp plan is `09a8f33`.
 **Repos:**
 - origin = fork https://github.com/TheBlutarch/LeadMate
 - upstream = kanishkghonge/LeadMate
@@ -29,7 +29,7 @@ Build a production version of the approved web prototype (removed from the repo 
 
 Screenshots for visual review are in `test/goldens/`. Regenerate them with `flutter test test/ui_test.dart --update-goldens`.
 
-The OpnForms webhook in the separate `medcortico_business` repo now calls `ingest_form_lead` (uncommitted there). Before deploying it, run `supabase/sql/tools/setup_form_intake.sql` and set `LEADMATE_TARGET_ORG_ID` to the new organization id on the server.
+The OpnForms webhook in the separate `medcortico_business` repo calls `ingest_form_lead` and is in production (`main`, `ef2a229`). The WhatsApp sender and the Spring Edge status webhook (`749d727`) are on `alpha`/`beta` only, i.e. the test server; production gets them with the WhatsApp feature (`docs/whatsapp-templates-campaigns.md` §7). Before a new deploy of the intake, run `supabase/sql/tools/setup_form_intake.sql` and set `LEADMATE_TARGET_ORG_ID` to the new organization id on the server.
 
 ## Remaining work
 
@@ -39,7 +39,8 @@ The OpnForms webhook in the separate `medcortico_business` repo now calls `inges
    - invite a second account and check that Realtime syncs both ways;
    - run `ingest_form_lead` through the backend service, or by hand with the service key.
 3. **Builds not yet verified on this machine:** Android (an SDK exists on the disk, but no build has been run), iOS and macOS (need a Mac), and Windows (needs Windows). The platform config is in place: Android intent filter and INTERNET permission, iOS URL scheme, macOS network entitlements.
-4. **Possible add-ons**, none of which were requested:
+4. **WhatsApp templates, automations and campaigns** (Spring Edge / PinBot): build migration 10, the app screens and the backend work from `docs/whatsapp-templates-campaigns.md` (backend half: `medcortico_business/docs/leadmate-whatsapp.md`). Rollout order and pre-deploy checks are in its §7.
+5. **Possible add-ons**, none of which were requested:
    - "on call" presence (Supabase Realtime Presence);
    - an offline write queue (writes currently need a connection and reload on failure);
    - paging interactions once the history grows large;

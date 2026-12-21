@@ -4,6 +4,7 @@
 **Branch:** `production-rewrite`.
 **Companion document:** `medcortico_business/docs/leadmate-whatsapp.md` (backend team). Section 3, *Shared contract*, is identical in both documents. Change it in both places or in neither.
 **Adjusted 2026-12-21** for setup work that wasn't committed when this plan was written: the intake setup script `supabase/sql/tools/setup_form_intake.sql`, the rewritten `docs/production-setup.md` §3, and the status note in `docs/backend/opnforms-intake-service.md`. See §4.5 (data step), §4.12, §4.13, §6.1 (tests 25–26) and §7 (step 0). Section 3 is unchanged.
+**Adjusted 2026-12-21 (review against the backend code):** D11 and §5.1/§5.8 (WhatsApp replies are not conversations), §4.9/§4.11 (who the STOP status change is credited to), §4.6 (values are cleaned before sending), §7 (the backend sender isn't in production yet). Tests 27–29 in §6.1. Section 3 is unchanged.
 
 ---
 
@@ -40,6 +41,8 @@ The people using LeadMate only ever provide **recipients** and **non-auto values
 | D8 | A reply of `STOP` (see §4.9 for the exact rule) sets the lead's status to `do-not-call`. |
 | D9 | Named variables work through PinBot (tested by the product owner), even though PinBot's PDF only shows numbered ones. Both are supported. |
 | D10 | **Hard rule:** a variable is filled automatically **if and only if** its name in the approved template ends in `_auto`. No name-matching (`{{teammate_name}}` is **not** treated as `teammate_name_auto`), and no admin override in either direction. Older approved templates without `_auto` names are entirely typed in. |
+| D11 | WhatsApp replies and opt-outs are **not conversations**. A website-form lead who replies to the welcome before anyone has called still gets a first call that starts with the call-type picker (Booked Call first), the same as a form submission (§5.1, §5.8). |
+| D11 | A WhatsApp reply or opt-out is **not a conversation**, just like a website-form submission. A lead who replied to the welcome but was never called still gets a first call: the call-type picker opens with Booked Call first, not Follow-up Call (§5.8). |
 
 ### 0.2 Assumptions made in this document
 
@@ -450,6 +453,7 @@ The single fill function, used by C4 and the preview.
 | `url_suffix` | `{"type":"button","sub_type":"url","index":"<i>","parameters":[{"type":"text","text":"<value>"}]}` |
 | `coupon_code` | `{"type":"button","sub_type":"copy_code","index":"<i>","parameters":[{"type":"coupon_code","coupon_code":"<value>"}]}` |
 
+- **Cleans every text value** before use, auto and manual alike: `btrim(regexp_replace(v, '\s+', ' ', 'g'))`. Meta rejects newlines, tabs and runs of more than 4 spaces. Cleaning here means `template`, `values` and `preview_text` are exactly what WhatsApp receives (A6), and the backend's own `_clean_param` changes nothing for new-format rows. A value that is empty after cleaning is the usual "Enter a value" / missing-value error, so the backend's `-` substitute never applies. Media links and coupon codes are only trimmed.
 - Builds `preview_text`: the header text (if any), a blank line, the body text and the footer text, with placeholders replaced by their values.
 - Returns `{"ok":true,"template":{…},"values":{…},"preview_text":"…"}`, or `{"ok":false,"errors":["…"]}`.
 
@@ -582,9 +586,9 @@ group by c.id;
    - otherwise the latest row for that lead with `status in ('sent','delivered','read')` and `sent_at >= now() - interval '7 days'`.
 
    If found and `replied_at` is null, set `replied_at = timestamp`.
-4. **Author of entries:** `intake_settings.system_user_id` for the org, else `leads.assigned_to`. **Today** is in the org timezone (`whatsapp_send_preferences.timezone`, default `Asia/Kolkata`).
+4. **Author of entries:** `intake_settings.system_user_id` for the org, else `leads.assigned_to`. **Today** is in the org timezone (`whatsapp_send_preferences.timezone`, default `Asia/Kolkata`). Before any write, `perform set_config('leadmate.actor', v_author::text, true)` so the activity log credits triggered changes to the same author (§4.11). `true` scopes it to the current transaction.
 5. **STOP rule:** take `text`, or `button_payload` when `text` is null. Upper-case it, trim it, and strip trailing `.` and `!`. If the result is exactly `STOP`, `STOP ALL` or `UNSUBSCRIBE`, the result is **opt_out**:
-   - `update leads set status = 'do-not-call' where id = … and status <> 'do-not-call'` (the existing trigger logs the activity);
+   - `update leads set status = 'do-not-call' where id = … and status <> 'do-not-call'` (the existing trigger logs the activity, credited to the author from step 4);
    - `update whatsapp_messages set status = 'cancelled' where lead_id = … and status = 'scheduled'`;
    - insert an interaction `kind = 'whatsapp_opt_out'`, `summary = 'Replied STOP on WhatsApp. Marked Do not call.'`, `data = p_message`, `interaction_date = today`;
    - **no task**. Return `opt_out`.
@@ -687,6 +691,14 @@ end if;
 - The existing unique index `idx_whatsapp_messages_initial_once` (one `initial_outreach` per lead) still applies.
 - Add `'message_skipped', v_msg_skip` to the returned JSON. The backend only logs it.
 
+**`log_lead_activity`** (trigger function from 09): runs without a signed-in user when C3 changes a lead, so today it credits the change to the lead's `created_by`. Let callers name the actor for the transaction:
+```sql
+v_actor uuid := coalesce(auth.uid(),
+                         nullif(current_setting('leadmate.actor', true), '')::uuid,
+                         new.created_by);
+```
+The existing check that `v_actor` is a row in `users` (else `created_by`) stays, so a bad value can't break a write. Future automations use the same setting.
+
 **Realtime:** add `whatsapp_templates`, `whatsapp_campaigns`, `whatsapp_sync_requests` to `supabase_realtime`, the same way as in 09 §9.
 
 **RLS and grants:**
@@ -747,9 +759,7 @@ These are part of the same change as migration 10 and the app release, not follo
 
 **`docs/backend/opnforms-intake-service.md`**: the status line at the top says the sender runs "every 5 min". The backend change makes it every 60 s (backend doc §4). Update that line when the backend change is deployed.
 
-**`docs/HANDOFF-production-rewrite.md`**:
-- The note "The OpnForms webhook in the separate `medcortico_business` repo now calls `ingest_form_lead` (uncommitted there)" is out of date. The webhook is committed (`main`, `ef2a229`), and so are the sender and the Spring Edge status webhook (`alpha`, `749d727`).
-- Add this document to "Remaining work".
+**`docs/HANDOFF-production-rewrite.md`**: done on 2026-12-21 (backend commit status corrected; this document added to "Remaining work").
 
 ---
 
@@ -769,6 +779,8 @@ These are part of the same change as migration 10 and the app release, not follo
 | `CampaignQueueResult` | `campaignId?`, `willSend`, `skipped`, `sendAt`, `previews` |
 | `SyncRequest` | `id`, `reason`, `requestedAt`, `startedAt?`, `completedAt?`, `result?`, `error?` |
 | `WaMessage` (existing) | add `templateId?`, `campaignId?`, `automationId?`, `variableValues?`, `rendered?`, `repliedAt?` |
+| `Interaction` (existing) | add `bool get isConversation => !const {'form_submission', 'whatsapp_reply', 'whatsapp_opt_out'}.contains(kind);` next to `isMessage` (D11). `isMessage` is unchanged: it counts messages the team sent, and replies are inbound. |
+| `Interaction` (existing) | add `bool get isConversation => !const {'form_submission', 'whatsapp_reply', 'whatsapp_opt_out'}.contains(kind);` next to `isMessage` (D11). `isMessage` is unchanged: it counts messages the team sent, and a reply is inbound. |
 | `IntakeSettings` (existing) | remove `initialTemplate*` and `initialMessageEnabled` **in the release that follows migration 11**. Until then, keep reading them but stop showing them. |
 
 ### 5.2 Repository (`lib/src/data/repository.dart` + `supabase_repository.dart` + `memory_repository.dart`)
@@ -924,6 +936,8 @@ With an older template such as `opd_offer_v1` (§2.1), both `teammate_name` and 
 - **Interactions:**
   - `whatsapp_reply` → "WhatsApp reply: `<summary>`"
   - `whatsapp_opt_out` → "Opted out (STOP)"
+- **Call flow** (`lib/src/ui/sheets/start.dart`, `_begin`): "already talked" becomes `ws.interactionsOf(leadId).any((i) => i.isConversation)` instead of `i.kind != 'form_submission'` (D11). Otherwise a reply would pre-select Follow-up Call on the lead's first real call.
+- **Call flow (D11):** `lib/src/ui/sheets/start.dart` (`_begin`) decides `talked` with `ws.interactionsOf(leadId).any((i) => i.isConversation)` instead of `i.kind != 'form_submission'`. Any later check of "have we talked to this lead" must use `isConversation` too.
 
 ### 5.9 Today: task type `whatsapp_reply`
 
@@ -993,7 +1007,19 @@ With an older template such as `opd_offer_v1` (§2.1), both `teammate_name` and 
 25. `setup_form_intake.sql` run **after** migration 10 on a new org → `intake_settings` and one `form_lead_created` automation (`template_id` null, `enabled` true). Running it again → still one automation, existing settings unchanged.
 26. `ingest_form_lead` for an org with `intake_settings` but **no** automation row → no error. It takes the legacy path: with `initial_template_name` set, a legacy row exactly as before; without it, no message.
 
-### 6.2 App (manual QA script, demo mode and staging)
+**Review fixes**
+
+27. Inbound "STOP" → the `status_changed` row in `activity_log` has `user_id` = the system user (not the lead's `created_by`). A normal app update by a signed-in member is still credited to that member. A `leadmate.actor` that isn't a user falls back to `created_by`.
+28. A manual value `"Dr.\n  Priya   Rao"` and an auto value with double spaces → `template`, `values` and `preview_text` all contain the single-spaced text. A value of only whitespace → the missing-value error.
+29. App (`test/ui_test.dart`): a website-form lead with a `whatsapp_reply` interaction opens the call-type picker without Follow-up Call pre-selected; a lead with a real conversation still gets it pre-selected.
+
+### 6.2 App (automated: `test/engine_test.dart`, `test/ui_test.dart`)
+
+1. `Interaction.isConversation`: false for `form_submission`, `whatsapp_reply` and `whatsapp_opt_out`; true for calls, `message` and `text_sent`.
+2. A website-form lead whose only interactions are `form_submission` and `whatsapp_reply` → **New interaction** opens the call-type picker with Booked Call first and no Follow-up Call (same as the existing "Profile of a website-form lead" setup, plus a reply).
+3. The same lead after a logged booked call → Follow-up Call is offered and pre-selected, as today.
+
+### 6.3 App (manual QA script, demo mode and staging)
 
 1. Templates list shows statuses. Sync now → Syncing… → result.
 2. Open `opd_offer`. `{{teammate_name_auto}}` shows "⚡ Automatically: Teammate's name" with nothing to edit. Set the `price` default. Open `opd_offer_v1`: `teammate_name` and `price` are both "✎ Typed when sending". Advanced mode round-trips. An invalid line (unknown key, value ending in `_auto`) shows an error. The preview updates.
@@ -1005,18 +1031,37 @@ With an older template such as `opd_offer_v1` (§2.1), both `teammate_name` and 
 
 ## 7. Rollout (both teams)
 
+**Where the backend is today (checked 2026-12-21).** Production runs `main`, which has only the OpnForms webhook (`ef2a229`). The legacy sender and the Spring Edge status webhook (`749d727`) are on `alpha` and `beta`, so they run only on the test server. **Production gets them together with this feature**, when `beta` is promoted to `main` at deploy time (step 2). Until then, nothing in production sends LeadMate's queued WhatsApp messages.
+
+**One number, one callback URL.** The WhatsApp number has a single callback URL, so delivery statuses, replies and template events reach only one server. Test sync and sending on the test server; test callbacks (statuses, replies, STOP) wherever the URL points, using your own phone as a lead. At deploy, point it at production.
+
 | Step | Who | What | Safe because |
 |---|---|---|---|
 | 0 | LeadMate | Prerequisite, from the current setup: `setup_form_intake.sql` has been run on production and the backend has `LEADMATE_TARGET_ORG_ID` set (`docs/production-setup.md` §3). If not, run the script first. Running it before migration 10 is fine: the data step (§4.5) then creates the automation row. | Unchanged from today. |
 | 1 | LeadMate | Run migration 10 on staging, then production. | Additive. The legacy welcome keeps working (automation `template_id` is null → legacy path). |
-| 2 | Backend | Deploy the backend changes (backend doc). Confirm PinBot sends inbound and template callbacks. | The sender handles both row formats. |
+| 2 | Backend | **Promote `beta` to `main`** with a PR (as with #14/#15), after the pre-deploy checks below. This ships the legacy sender, the status webhook and B1–B5 to production in one go. Confirm PinBot sends inbound and template callbacks. | The sender handles both row formats. |
 | 3 | Backend | Check that the first sync filled `whatsapp_templates`. | |
 | 4 | LeadMate | Release the app (templates, first message, campaigns, reply tasks). | |
 | 5 | Admin | Hide the booking-confirmation templates. Set defaults for typed variables where useful (e.g. `price`). In Website form & WhatsApp, pick the welcome template, fill its typed values and save. | From now on, new website leads use the new path. |
 | 6 | Both | Watch a week: welcome messages sent with correct values, replies creating tasks. | |
 | 7 | LeadMate, then Backend | Migration 11, then remove the backend legacy path. | |
 
-**Rollback:** if the backend is rolled back to a version without the new path, new-format rows would fail ("Message has no template to send"). Before a backend rollback:
+**Pre-deploy checks for step 2** (production backend):
+1. **Production `.env`:**
+   - `SPRINGEDGE_WEBHOOK_TOKEN` set; without it, the status webhook refuses callbacks outside dev.
+   - `BOOKING_REDIRECT_URL` checked (the booking page rework, `f0d5fb1`, ships in the same promotion).
+   - `ENV=prod`. `DEBUG` and `ENVIRONMENT` are no longer read (`a249c58`).
+   - The new variables from backend doc §4.
+2. **Nothing old goes out by surprise.** The sender starts on its own (`LEADMATE_WHATSAPP_SENDER_ENABLED` defaults to true) and sends every due row:
+   ```sql
+   select status, count(*) from whatsapp_messages
+   where message_type = 'template' and status in ('scheduled', 'failed') group by 1;
+   ```
+   Cancel anything unexpected, or deploy with `LEADMATE_WHATSAPP_SENDER_ENABLED=false` and turn it on after checking.
+3. **Callback URL** points at production, `?token=` included, with the extra subscriptions from backend doc §2.
+4. **The promotion also ships** `194d20c` (v1 slot routes marked deprecated, still served), `a249c58` (`ENV`), `f0d5fb1` (booking page), `299ee07`/`affdbe6` (workflow and compose). Check the test server has run them.
+
+**Rollback:** production had no sender before this release. Rolling back to the previous `main` stops all LeadMate sending: queued rows wait as `scheduled` and go out when a fixed version is deployed. Rolling back to a version **with** the sender but without the new path (e.g. `beta` at `749d727`) makes new-format rows fail ("Message has no template to send"). Before such a rollback:
 - turn off the first-message automation;
 - cancel scheduled campaigns, **or** set `LEADMATE_WHATSAPP_SENDER_ENABLED=false` until the fix.
 
