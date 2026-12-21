@@ -35,19 +35,8 @@ From then on, admins invite everyone else from **Settings → Team**. An invitee
 
 ## 3. Website form intake (OpnForms)
 
-1. Create the system user that form leads are credited to. It can never sign in: `.invalid` addresses can't receive mail, so the email can never be confirmed.
-   ```sql
-   insert into users (organization_id, email, full_name, role, is_system)
-   values ('<ORG>', 'website-form@leadmate.invalid', 'Website form', 'member', true)
-   returning id;                                    -- <SYSTEM_USER>
-   ```
-2. Configure intake. You can also do this in the app later, under **Settings → Website form & WhatsApp**.
-   ```sql
-   insert into intake_settings (organization_id, default_assignee_id, system_user_id,
-                                initial_template_name, initial_template_language, initial_template_params)
-   values ('<ORG>', '<ADMIN_USER_ID>', '<SYSTEM_USER>', null, 'en', '["first_name"]');
-   ```
-   Leave `initial_template_name` null until the Meta template is approved. Until then, nothing is sent.
+1. Set the organization name at the top of `supabase/sql/tools/setup_form_intake.sql` and run it. It creates the "Website form" system user and the `intake_settings` row: leads go to the first admin, with a first call due the next day. It is safe to re-run.
+2. Adjust the assignee, follow-up delay and WhatsApp template in the app, under **Settings → Website form & WhatsApp**. Leave the template name empty until Meta approves it; until then, nothing is sent.
 3. Give the backend team:
    - `docs/backend/opnforms-intake-service.md`;
    - `<ORG>`;

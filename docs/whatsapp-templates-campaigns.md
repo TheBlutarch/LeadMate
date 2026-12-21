@@ -3,6 +3,7 @@
 **Audience:** LeadMate team (Supabase SQL in `supabase/sql`, Flutter app in `lib/`).
 **Branch:** `production-rewrite`.
 **Companion document:** `medcortico_business/docs/leadmate-whatsapp.md` (backend team). Section 3, *Shared contract*, is identical in both documents. Change it in both places or in neither.
+**Adjusted 2026-12-21** for setup work that wasn't committed when this plan was written: the intake setup script `supabase/sql/tools/setup_form_intake.sql`, the rewritten `docs/production-setup.md` §3, and the status note in `docs/backend/opnforms-intake-service.md`. See §4.5 (data step), §4.12, §4.13, §6.1 (tests 25–26) and §7 (step 0). Section 3 is unchanged.
 
 ---
 
@@ -418,6 +419,10 @@ create unique index if not exists whatsapp_automations_one_per_trigger_v1
 
 **Migration data step:** for every row in `intake_settings`, insert `(organization_id, 'form_lead_created', template_id = null, enabled = initial_message_enabled)` unless a row exists. Old columns stay until §4.12.
 
+**Organizations set up after migration 10.** Intake is turned on with `supabase/sql/tools/setup_form_intake.sql` (`docs/production-setup.md` §3). If that script runs after migration 10, the data step above has already happened, so no automation row would exist. Two changes cover this:
+- `setup_form_intake.sql` also inserts the automation row (§4.13).
+- `ingest_form_lead` treats a **missing** automation row exactly like one with `template_id = null`, so it takes the legacy path. Write this out explicitly; don't rely on the fields of an empty `select into` record being null.
+
 ### 4.6 Shared internal functions (not granted to anyone)
 
 **`validate_whatsapp_values(p_template public.whatsapp_templates, p_values jsonb) returns jsonb`**
@@ -705,8 +710,46 @@ The existing `wa_messages_cancel` policy (members cancel a scheduled message) is
 Run it only when the automation has a template set and no legacy rows (`template_id is null and status in ('scheduled','pending')`, or `status = 'failed' and retry_count < max_retries`) remain:
 - Drop `intake_settings.initial_message_enabled`, `initial_template_name`, `initial_template_language` and `initial_template_params`.
 - Remove the legacy branch of `ingest_form_lead`.
+- Update `supabase/sql/tools/setup_form_intake.sql` in the same change. Its closing `select` reads `s.initial_template_name` and would fail once the column is dropped. Report the automation's template instead (`whatsapp_automations.template_id` → `whatsapp_templates.name`), and drop the `to_regclass` guard from §4.13, because migration 10 is then required.
 - Update `docs/backend/opnforms-intake-service.md` §6–§7 to point here.
 - Tell the backend team so they can remove the legacy send path (backend doc §5.3).
+
+### 4.13 Files outside the migration that change with it
+
+These are part of the same change as migration 10 and the app release, not follow-ups.
+
+**`supabase/sql/tools/setup_form_intake.sql`**: the script that turns on website-form intake. It creates the "Website form" system user and the `intake_settings` row: new leads go to the first admin, with a first call due the next day.
+- After the `intake_settings` insert, also insert the automation row, guarded so the script still runs on a database without migration 10:
+  ```sql
+  if to_regclass('public.whatsapp_automations') is not null then
+    insert into public.whatsapp_automations (organization_id, trigger, template_id, enabled, created_by)
+    values (v_org, 'form_lead_created', null, true, v_admin)
+    on conflict (organization_id, trigger) do nothing;
+  end if;
+  ```
+  PL/pgSQL resolves table names only when a statement runs, so this branch is harmless on a pre-10 database.
+- Change the header comment from "until a template name is set in the app" to "until a template is picked in the app: Settings → Website form & WhatsApp".
+- It still never overwrites existing settings, and it stays safe to re-run.
+
+**`supabase/tests/run.sh`**: it lists files explicitly, it doesn't glob. Add `run "$sql/10_whatsapp_templates_campaigns.sql"` after 09, and `run "$here/11_whatsapp_tests.sql"` after `10_tests.sql`. Also run `setup_form_intake.sql` against the test org (see tests 25–26). The script looks the org up by name, so the test fixture must use the name set at the top of the script, or the test must substitute it.
+
+**`docs/production-setup.md`**:
+- §1 *Database*: add `supabase/sql/10_whatsapp_templates_campaigns.sql` after 09. Add 11 when §4.12 runs.
+- §3 *Website form intake*, step 2: replace "Adjust … WhatsApp template in the app … Leave the template name empty until Meta approves it" with:
+  1. In **Settings → WhatsApp templates**, press **Sync now**.
+  2. Hide the booking-confirmation templates.
+  3. Set defaults for the typed variables.
+  4. In **Settings → Website form & WhatsApp**, pick the welcome template and fill its values.
+
+  Only approved templates can be picked, so the "until Meta approves" warning goes away.
+- §3, step 3 (what to give the backend team): add `medcortico_business/docs/leadmate-whatsapp.md`, and the extra PinBot callback subscriptions (inbound messages, template status and category updates; backend doc §2).
+- §6 *Checklist*: add four checks. "Sync now" fills the template list. A reply from a test phone creates a "WhatsApp reply" task. `STOP` marks the lead Do not call. A small campaign sends and its numbers update.
+
+**`docs/backend/opnforms-intake-service.md`**: the status line at the top says the sender runs "every 5 min". The backend change makes it every 60 s (backend doc §4). Update that line when the backend change is deployed.
+
+**`docs/HANDOFF-production-rewrite.md`**:
+- The note "The OpnForms webhook in the separate `medcortico_business` repo now calls `ingest_form_lead` (uncommitted there)" is out of date. The webhook is committed (`main`, `ef2a229`), and so are the sender and the Spring Edge status webhook (`alpha`, `749d727`).
+- Add this document to "Remaining work".
 
 ---
 
@@ -945,6 +988,11 @@ With an older template such as `opd_offer_v1` (§2.1), both `teammate_name` and 
 
 24. A template event `PAUSED` → status PAUSED + sync request created. `APPROVED` → APPROVED. `FLAGGED` → status unchanged, `flagged_disable_date` set.
 
+**Setup script (§4.13)**
+
+25. `setup_form_intake.sql` run **after** migration 10 on a new org → `intake_settings` and one `form_lead_created` automation (`template_id` null, `enabled` true). Running it again → still one automation, existing settings unchanged.
+26. `ingest_form_lead` for an org with `intake_settings` but **no** automation row → no error. It takes the legacy path: with `initial_template_name` set, a legacy row exactly as before; without it, no message.
+
 ### 6.2 App (manual QA script, demo mode and staging)
 
 1. Templates list shows statuses. Sync now → Syncing… → result.
@@ -959,6 +1007,7 @@ With an older template such as `opd_offer_v1` (§2.1), both `teammate_name` and 
 
 | Step | Who | What | Safe because |
 |---|---|---|---|
+| 0 | LeadMate | Prerequisite, from the current setup: `setup_form_intake.sql` has been run on production and the backend has `LEADMATE_TARGET_ORG_ID` set (`docs/production-setup.md` §3). If not, run the script first. Running it before migration 10 is fine: the data step (§4.5) then creates the automation row. | Unchanged from today. |
 | 1 | LeadMate | Run migration 10 on staging, then production. | Additive. The legacy welcome keeps working (automation `template_id` is null → legacy path). |
 | 2 | Backend | Deploy the backend changes (backend doc). Confirm PinBot sends inbound and template callbacks. | The sender handles both row formats. |
 | 3 | Backend | Check that the first sync filled `whatsapp_templates`. | |

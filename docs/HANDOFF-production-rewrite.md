@@ -29,6 +29,8 @@ Build a production version of the approved web prototype (removed from the repo 
 
 Screenshots for visual review are in `test/goldens/`. Regenerate them with `flutter test test/ui_test.dart --update-goldens`.
 
+The OpnForms webhook in the separate `medcortico_business` repo now calls `ingest_form_lead` (uncommitted there). Before deploying it, run `supabase/sql/tools/setup_form_intake.sql` and set `LEADMATE_TARGET_ORG_ID` to the new organization id on the server.
+
 ## Remaining work
 
 1. **Commit and push**, only when the user asks. Check for secrets first. `env.json` is git-ignored; do not commit `.agents/`.
